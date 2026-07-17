@@ -66,6 +66,18 @@ describe('doc helpers', () => {
     // round-trip: extraction sees the newline again
     expect(inlineText(note.content[0].content[0])).toBe('BP: 120\n- Temp: 98');
   });
+
+  it('toClipboardHtml emits highlights as inline background-color', () => {
+    const d = doc(p('b1',
+      { type: 'text', text: 'flagged', marks: [{ type: 'highlight' }] },
+      t(' plain'),
+      { type: 'text', text: 'both', marks: [{ type: 'bold' }, { type: 'highlight' }] },
+    ));
+    const html = toClipboardHtml(d);
+    expect(html).toContain('<span style="background-color:#ffff00">flagged</span>');
+    expect(html).toContain('<span style="background-color:#ffff00"><b>both</b></span>');
+    expect(toPlainText(d)).toBe('flagged plainboth');
+  });
 });
 
 describe('values helpers', () => {

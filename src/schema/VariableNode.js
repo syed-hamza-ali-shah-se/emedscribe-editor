@@ -8,6 +8,7 @@
 //                                 no special casing.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import VariablePickerView from '../views/VariablePickerView.vue';
 
@@ -83,8 +84,30 @@ export const VariableNode = Node.create({
     return {
       // Inside a variable, Enter means "new line in this value". The schema
       // forbids block splits here, so without this the key does nothing.
-      Enter: ({ editor }) =>
-        insideVariable(editor) && editor.commands.setHardBreak(),
+      Enter: ({ editor }) => {
+        if (insideVariable(editor)) return editor.commands.setHardBreak();
+
+        // Caret sitting just AFTER a text variable is visually "the end of
+        // the value" — continue the value on a new line instead of splitting
+        // the surrounding template paragraph.
+        const { selection } = editor.state;
+        const before = selection.$from.nodeBefore;
+        if (
+          selection.empty &&
+          before?.type.name === this.name &&
+          !PICKER_KINDS.has(before.attrs.kind)
+        ) {
+          const inside = selection.from - 1; // just inside the closing edge
+          // tr.insert (not insertContentAt): replaceRange's depth fitting
+          // can hoist the break out into the paragraph at this boundary.
+          return editor.commands.command(({ tr, state }) => {
+            tr.insert(inside, state.schema.nodes.hardBreak.create());
+            tr.setSelection(TextSelection.create(tr.doc, inside + 1));
+            return true;
+          });
+        }
+        return false;
+      },
     };
   },
 

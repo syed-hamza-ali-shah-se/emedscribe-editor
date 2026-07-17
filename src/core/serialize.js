@@ -36,9 +36,14 @@ function inlineToHtml(nodes) {
   let out = '';
   for (const node of nodes || []) {
     if (node.type === 'text') {
-      const bold = (node.marks || []).some(m => m.type === 'bold');
-      const text = escapeHtml(node.text || '').replace(/\n/g, '<br>');
-      out += bold ? `<b>${text}</b>` : text;
+      const marks = node.marks || [];
+      let text = escapeHtml(node.text || '').replace(/\n/g, '<br>');
+      if (marks.some(m => m.type === 'bold')) text = `<b>${text}</b>`;
+      // Inline background-color (not <mark>) so Word / Google Docs keep it.
+      if (marks.some(m => m.type === 'highlight')) {
+        text = `<span style="background-color:#ffff00">${text}</span>`;
+      }
+      out += text;
     } else if (node.type === 'hardBreak') {
       out += '<br>';
     } else if (node.type === 'variable') {

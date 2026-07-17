@@ -7,6 +7,7 @@
 import { Editor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import { VariableNode } from './schema/VariableNode.js';
+import { HighlightMark } from './schema/HighlightMark.js';
 import { BlockIdExtension } from './schema/BlockIdExtension.js';
 import { TabNavigation } from './plugins/tabNavigation.js';
 import { DotPhrases } from './plugins/dotPhrases.js';
@@ -27,6 +28,7 @@ export function noteEditorExtensions({ phrases = () => [] } = {}) {
       strike: false,
     }),
     VariableNode,
+    HighlightMark,
     BlockIdExtension,
     TabNavigation,
     DotPhrases.configure({ phrases }),

@@ -17,12 +17,13 @@
 /* --- Variable nodes ------------------------------------------------------ */
 
 .emeds-variable {
+  /* Plain by default (legacy behavior): variable values read as normal note
+     text. The tint only appears on focus or on the sidebar-driven flash
+     (.is-highlighted); picker/chip kinds add their own styling below. */
   border-radius: 3px;
   padding: 0 2px;
   display: inline;
   white-space: pre-wrap;
-  background-color: rgba(59, 130, 246, 0.08);
-  box-shadow: inset 0 -1px 0 rgba(147, 197, 253, 0.9);
   transition: background-color 0.15s, box-shadow 0.15s;
 }
 
@@ -40,6 +41,15 @@
   color: #64748b;
   font-style: italic;
   pointer-events: none;
+}
+
+/* --- Highlight mark ------------------------------------------------------ */
+
+mark.emeds-highlight {
+  background-color: #fef08a;
+  color: inherit;
+  padding: 0;
+  border-radius: 2px;
 }
 
 /* Picker trigger (select / multiselect) */

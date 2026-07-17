@@ -7,6 +7,7 @@
 import { Editor, VueNodeViewRenderer } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import { VariableNode } from './schema/VariableNode.js';
+import { HighlightMark } from './schema/HighlightMark.js';
 import { BlockIdExtension } from './schema/BlockIdExtension.js';
 import { VariableInsert } from './plugins/variableInsert.js';
 import VariableChipView from './views/VariableChipView.vue';
@@ -37,6 +38,7 @@ export function templateEditorExtensions({ variables = () => [] } = {}) {
       strike: false,
     }),
     TemplateVariableNode,
+    HighlightMark,
     BlockIdExtension,
     VariableInsert.configure({ variables }),
   ];

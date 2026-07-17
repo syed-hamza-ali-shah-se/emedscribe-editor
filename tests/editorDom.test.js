@@ -74,6 +74,29 @@ describe('multi-line variable values', () => {
     expect(editor.getJSON().content).toHaveLength(2);
     editor.destroy();
   });
+
+  it('Enter just AFTER a text variable continues the value on a new line', () => {
+    const editor = createNoteEditor({
+      content: doc(p('b1', multilineVariable(), t(' after'))),
+    });
+    const { node, pos } = variablePos(editor);
+    // caret in the paragraph, immediately after the variable node; go through
+    // the real keymap path (editor.commands.keyboardShortcut wraps handlers
+    // in an extra transaction that skews the resulting selection).
+    editor.commands.setTextSelection(pos + node.nodeSize);
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    const handled = editor.view.someProp('handleKeyDown', f => f(editor.view, event));
+    expect(handled).toBe(true);
+
+    const json = editor.getJSON();
+    expect(json.content).toHaveLength(1); // paragraph NOT split
+    const variable = json.content[0].content[0];
+    expect(variable.content.at(-1).type).toBe('hardBreak');
+    // caret ended up inside the variable, right after the new break
+    expect(editor.state.selection.from).toBe(pos + node.nodeSize);
+    expect(editor.state.selection.$from.parent.type.name).toBe('variable');
+    editor.destroy();
+  });
 });
 
 describe('dot phrase dropdown', () => {

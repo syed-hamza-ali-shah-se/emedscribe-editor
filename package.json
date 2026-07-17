@@ -1,0 +1,39 @@
+{
+  "name": "@emedscribe/editor",
+  "version": "0.1.0",
+  "description": "Shared TipTap 2 note/template editor for eMedScribe (extension + admin portal): document model, variable nodes, follow-up merge, serializers.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core/index.js",
+    "./styles.css": "./src/styles.css"
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "peerDependencies": {
+    "@tiptap/core": "^2.4.0",
+    "@tiptap/pm": "^2.4.0",
+    "@tiptap/starter-kit": "^2.4.0",
+    "@tiptap/suggestion": "^2.4.0",
+    "@tiptap/vue-3": "^2.4.0",
+    "vue": "^3.3.0"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syed-hamza-ali-shah-se/emedscribe-editor.git"
+  },
+  "license": "UNLICENSED",
+  "private": false
+}

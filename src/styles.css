@@ -1,0 +1,255 @@
+/* @emedscribe/editor — default styles. Import once from the consuming app:
+   import '@emedscribe/editor/styles.css' */
+
+/* --- Editor surface ------------------------------------------------------ */
+
+.emeds-note-editor .ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  line-height: 1.55;
+}
+
+.emeds-note-editor .ProseMirror p {
+  margin: 0;
+}
+
+/* --- Variable nodes ------------------------------------------------------ */
+
+.emeds-variable {
+  border-radius: 3px;
+  padding: 0 2px;
+  display: inline;
+  white-space: pre-wrap;
+  background-color: rgba(59, 130, 246, 0.08);
+  box-shadow: inset 0 -1px 0 rgba(147, 197, 253, 0.9);
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.emeds-variable-text:focus-within,
+.emeds-variable.is-highlighted {
+  background-color: #dbeafe;
+  box-shadow: 0 0 0 2px #93c5fd;
+}
+
+/* Picker trigger (select / multiselect) */
+.emeds-variable-picker {
+  outline: none;
+  padding: 0 4px;
+  cursor: pointer;
+  color: #1d4ed8;
+  border-bottom: 1px dashed #93c5fd;
+  box-shadow: none;
+  transition: background-color 0.2s, box-shadow 0.2s, border-bottom-style 0.2s;
+}
+
+.emeds-variable-picker:hover,
+.emeds-variable-picker:focus,
+.emeds-variable-picker.is-open {
+  background-color: #e9f5ff;
+  box-shadow: 0 0 0 1px #b3d7ff;
+  border-bottom-style: solid;
+}
+
+.emeds-variable-picker.is-highlighted {
+  background-color: #b3d4fc;
+  box-shadow: 0 0 0 2px #80bdff;
+}
+
+.emeds-picker-chevron {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.75em;
+  color: #64748b;
+  vertical-align: 1px;
+}
+
+/* --- Picker popover (teleported to <body>) ------------------------------- */
+
+.emeds-picker-popover {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  padding: 4px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 0.9rem;
+  max-height: 320px;
+  overflow-y: auto;
+  min-width: 200px;
+}
+
+.emeds-picker-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.emeds-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #1f2937;
+  white-space: nowrap;
+  transition: background-color 0.12s;
+}
+
+.emeds-picker-option:hover {
+  background-color: #eff6ff;
+}
+
+.emeds-picker-option.is-selected {
+  color: #1d4ed8;
+  font-weight: 500;
+}
+
+.emeds-picker-check {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  color: #2563eb;
+  font-size: 0.85em;
+}
+
+.emeds-picker-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.emeds-picker-divider {
+  height: 1px;
+  background-color: #e2e8f0;
+  margin: 4px 2px;
+}
+
+.emeds-picker-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 4px;
+}
+
+.emeds-picker-custom-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  box-sizing: border-box;
+}
+
+.emeds-picker-custom-input:focus {
+  outline: none;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 2px #b3d7ff;
+}
+
+.emeds-picker-done {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  background-color: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.emeds-picker-done:hover {
+  background-color: #1d4ed8;
+}
+
+/* --- Dot phrase dropdown (vanilla DOM, appended to <body>) --------------- */
+
+.emeds-dot-dropdown {
+  min-width: 280px;
+  max-width: 400px;
+  max-height: 260px;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e0e5e9;
+  border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.emeds-dot-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  background: #fafbfc;
+}
+
+.emeds-dot-title {
+  font-size: 0.75em;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.emeds-dot-hint {
+  font-size: 0.65em;
+  color: #9ca3af;
+}
+
+.emeds-dot-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.emeds-dot-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.emeds-dot-item:hover,
+.emeds-dot-item.is-active {
+  background-color: #f0f5ff;
+}
+
+.emeds-dot-trigger {
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 0.82em;
+  font-weight: 600;
+  color: #4f46e5;
+  background: #eef2ff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.emeds-dot-item.is-active .emeds-dot-trigger {
+  background: #dbeafe;
+  color: #3730a3;
+}
+
+.emeds-dot-label {
+  font-size: 0.88em;
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

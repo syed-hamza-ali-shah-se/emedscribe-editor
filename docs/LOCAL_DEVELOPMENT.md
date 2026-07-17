@@ -19,7 +19,7 @@ editor code. The dependency is a git URL pinned to a tag:
 ```jsonc
 // package.json (extension and admin portal)
 "dependencies": {
-  "@emedscribe/editor": "github:syed-hamza-ali-shah-se/emedscribe-editor#v0.1.0",
+  "@emedscribe/editor": "github:syed-hamza-ali-shah-se/emedscribe-editor#v0.2.0",
   "@tiptap/core": "^2.4.0",
   "@tiptap/pm": "^2.4.0",
   "@tiptap/starter-kit": "^2.4.0",
@@ -103,7 +103,7 @@ hot-reloads editor edits like app code.
 your machine. Re-pin:
 
 ```bash
-npm install "@emedscribe/editor@github:syed-hamza-ali-shah-se/emedscribe-editor#v0.1.0"
+npm install "@emedscribe/editor@github:syed-hamza-ali-shah-se/emedscribe-editor#v0.2.0"
 ```
 
 and make sure package.json + lockfile show the git URL, not `file:`.
@@ -194,7 +194,7 @@ show exactly one copy of each; if not, check the `resolve.dedupe` config
 
 ## Full local test walkthrough (all three apps)
 
-### 1. Backend (`emedscribe-backend`, branch `claude/note-editor-architecture-5detjc-o0wd6e`)
+### 1. Backend (`emedscribe-backend`, branch `claude/note-editor-architecture-5detjc-mqmmvq`)
 
 Run it exactly as documented in its `docs/RUNNING.md` (Postgres via
 docker compose; API + worker on the host or in containers). The redesign
@@ -214,7 +214,7 @@ worker (`python -m procrastinate --app=src.worker.tasks.app worker
 --concurrency=1`) as usual. Sanity check: `GET /templates` in Swagger
 (http://localhost:8000/docs) should now include `content_json` on every row.
 
-### 2. Chrome extension (branch `claude/note-editor-architecture-5detjc-o0wd6e`)
+### 2. Chrome extension (branch `claude/note-editor-architecture-5detjc-mqmmvq`)
 
 ```powershell
 npm install          # see Troubleshooting if ERESOLVE
@@ -231,7 +231,7 @@ The new editor is ON by default (`useNewNoteEditor` in
 between the new TipTap editor and the classic renderer; any failure opening
 a note in the new editor automatically falls back to the classic one.
 
-### 3. Admin portal (branch `claude/note-editor-architecture-5detjc-o0wd6e`)
+### 3. Admin portal (branch `claude/note-editor-architecture-5detjc-mqmmvq`)
 
 No code changes yet by design — the portal's TipTap template editor is
 Phase 3.2. Run it as always (`npm install && npm run dev`). Template edits

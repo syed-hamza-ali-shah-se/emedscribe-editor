@@ -10,5 +10,16 @@ export { VariableNode } from './schema/VariableNode.js';
 export { BlockIdExtension } from './schema/BlockIdExtension.js';
 export { TabNavigation } from './plugins/tabNavigation.js';
 export { DotPhrases, filterPhrases } from './plugins/dotPhrases.js';
+export {
+  VariableInsert,
+  filterVariableItems,
+  sanitizeVariableKey,
+} from './plugins/variableInsert.js';
 export { createNoteEditor, noteEditorExtensions } from './createNoteEditor.js';
+export {
+  createTemplateEditor,
+  templateEditorExtensions,
+  TemplateVariableNode,
+} from './createTemplateEditor.js';
 export { default as VariablePickerView } from './views/VariablePickerView.vue';
+export { default as VariableChipView } from './views/VariableChipView.vue';

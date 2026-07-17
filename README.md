@@ -14,7 +14,7 @@ and all `@tiptap/*` packages are peer dependencies — the app owns the versions
 ```jsonc
 // package.json of the consuming app
 "dependencies": {
-  "@emedscribe/editor": "github:syed-hamza-ali-shah-se/emedscribe-editor#v0.1.0",
+  "@emedscribe/editor": "github:syed-hamza-ali-shah-se/emedscribe-editor#v0.2.0",
   "@tiptap/core": "^2.4.0",
   "@tiptap/pm": "^2.4.0",
   "@tiptap/starter-kit": "^2.4.0",
@@ -45,9 +45,12 @@ src/
   plugins/
     tabNavigation.js  Tab/Shift-Tab between *** wildcards and empty variables
     dotPhrases.js     `.trigger` autocomplete on @tiptap/suggestion
+    variableInsert.js `{{`/`/` suggestion inserting variable nodes (template mode)
   views/
-    VariablePickerView.vue  select/multiselect popover node view
-  createNoteEditor.js editor factory with the minimal note schema
+    VariablePickerView.vue  select/multiselect popover node view (note mode)
+    VariableChipView.vue    key/label chip + inspector popover (template mode)
+  createNoteEditor.js     editor factory with the minimal note schema
+  createTemplateEditor.js template-mode factory: chips, inspector, variable insert
   styles.css          default styles (import once from the app)
 ```
 
@@ -55,7 +58,8 @@ Import surface:
 
 ```js
 import {
-  createNoteEditor, noteEditorExtensions,          // editor
+  createNoteEditor, noteEditorExtensions,          // note editor
+  createTemplateEditor, templateEditorExtensions,  // template editor
   instantiate, extractValues, mergeFollowup,       // document lifecycle
   toPlainText, toClipboardHtml,                    // clipboard
   instantiateLegacy, hasLegacyStaticEdits,         // legacy notes
@@ -97,6 +101,25 @@ await navigator.clipboard.write([new ClipboardItem({
   'text/plain': new Blob([toPlainText(noteDocument)], { type: 'text/plain' }),
 })]);
 ```
+
+## Template editing flow (extension settings / admin portal)
+
+```js
+const docJson = template.content_json ?? templateTextToDoc(template.template_content);
+const editor = createTemplateEditor({
+  content: docJson,
+  variables: () => knownVariableRows,   // [{ key, kind?, options?, default?, label? } | 'key']
+});
+// Bold toolbar button: editor.chain().focus().toggleBold().run()
+// Preview: toClipboardHtml(instantiate(editor.getJSON(), sampleValues))
+// Save: PUT/POST { template_name, template_type, content_json: editor.getJSON() }
+```
+
+Typing `{{` or `/` in the editor opens the variable suggestion (known keys +
+"new variable…"); clicking a chip opens the inspector (key, label, kind,
+options, default). Duplicating a template = POST the same `content_json`
+verbatim — blockIds are preserved, which is what powers §2.7 cross-template
+block matching.
 
 ## Merge semantics (differs from an older doc revision)
 

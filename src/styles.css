@@ -168,6 +168,195 @@
   background-color: #1d4ed8;
 }
 
+/* --- Template mode: variable chips + inspector --------------------------- */
+
+.emeds-variable-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 0.85em;
+  color: #3730a3;
+  background-color: #eef2ff;
+  box-shadow: inset 0 0 0 1px #c7d2fe;
+  white-space: nowrap;
+  vertical-align: baseline;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.emeds-variable-chip:hover,
+.emeds-variable-chip:focus,
+.emeds-variable-chip.is-open {
+  background-color: #e0e7ff;
+  box-shadow: inset 0 0 0 1px #a5b4fc;
+  outline: none;
+}
+
+.ProseMirror-selectednode.emeds-variable-chip {
+  box-shadow: 0 0 0 2px #818cf8;
+}
+
+.emeds-chip-kind {
+  font-size: 0.7em;
+  color: #6366f1;
+  letter-spacing: -1px;
+}
+
+.emeds-inspector {
+  position: fixed;
+  z-index: 1000;
+  width: 300px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 0.85rem;
+  max-height: 420px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.emeds-inspector-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.emeds-inspector-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.emeds-inspector-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  box-sizing: border-box;
+  background: #fff;
+  color: #1f2937;
+}
+
+.emeds-inspector-input:focus {
+  outline: none;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 2px #b3d7ff;
+}
+
+.emeds-inspector-input:disabled {
+  background-color: #f3f4f6;
+  color: #6b7280;
+}
+
+.emeds-inspector-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.emeds-inspector-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+}
+
+.emeds-inspector-option-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emeds-inspector-option-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.emeds-inspector-option-actions button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: #64748b;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.emeds-inspector-option-actions button:hover:not(:disabled) {
+  background-color: #e2e8f0;
+  color: #1f2937;
+}
+
+.emeds-inspector-option-actions button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.emeds-inspector-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.emeds-inspector-add-btn {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  background-color: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.emeds-inspector-add-btn:hover {
+  background-color: #e0e7ff;
+}
+
+.emeds-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.emeds-inspector-spacer {
+  flex: 1;
+}
+
+.emeds-inspector-remove {
+  border: none;
+  background: none;
+  color: #dc2626;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 4px;
+}
+
+.emeds-inspector-remove:hover {
+  background-color: #fef2f2;
+}
+
 /* --- Dot phrase dropdown (vanilla DOM, appended to <body>) --------------- */
 
 .emeds-dot-dropdown {

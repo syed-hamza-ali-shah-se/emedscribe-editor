@@ -5,6 +5,7 @@ import {
   composeVariableValue,
 } from '../src/core/values.js';
 import {
+  clone,
   inlineText,
   textToInline,
   extractVariables,
@@ -14,6 +15,21 @@ import { instantiate } from '../src/core/instantiate.js';
 import { extractValues } from '../src/core/extract.js';
 import { toPlainText, toClipboardHtml } from '../src/core/serialize.js';
 import { doc, p, t, b, br, v } from './helpers.js';
+
+describe('doc helpers', () => {
+  it('clone deep-copies documents wrapped in a Proxy (Vue reactive)', () => {
+    // structuredClone throws DataCloneError on proxies; consumers hand us
+    // content_json straight out of reactive stores, so clone must survive it.
+    const wrap = value => typeof value === 'object' && value !== null
+      ? new Proxy(value, { get: (t2, k) => wrap(t2[k]) })
+      : value;
+    const source = doc(p('b1', t('Hello '), v('name', {}, 'World')));
+    const copy = clone(wrap(source));
+    expect(copy).toEqual(source);
+    copy.content[0].attrs.blockId = 'changed';
+    expect(source.content[0].attrs.blockId).toBe('b1');
+  });
+});
 
 describe('values helpers', () => {
   it('formatVariableDisplay falls back to default when empty', () => {

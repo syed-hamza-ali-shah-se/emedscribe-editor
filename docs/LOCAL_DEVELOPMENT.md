@@ -190,6 +190,26 @@ Almost always duplicate packages. `npm ls vue @tiptap/core @tiptap/pm` must
 show exactly one copy of each; if not, check the `resolve.dedupe` config
 (Mode B section above) and do a clean install.
 
+### `DataCloneError: Failed to execute 'structuredClone'` when opening a note
+
+Editor `< 0.3.1` used `structuredClone` in `clone()`, which throws when a
+consumer passes a document straight out of a Vue/Pinia store (reactive
+Proxy — e.g. `selectedTemplate.content_json`). Fixed in 0.3.1 (falls back
+to a JSON round trip). Bump the consumer's `@emedscribe/editor` pin and
+reinstall.
+
+### `RangeError: Adding different instances of a keyed plugin (plugin$)` (Vite dev server)
+
+Two copies of `prosemirror-state` reached the page. In dev this is usually
+Vite's dependency prebundle, not npm: `@emedscribe/editor` is in
+`optimizeDeps.exclude` (it's raw source), so its TipTap imports are only
+discovered when the first editor component lazy-loads — Vite then
+re-optimizes mid-session and the page mixes chunks from two optimize runs
+(look at the `?v=` hashes in the failing stack: they differ). Fix: list the
+TipTap packages in `optimizeDeps.include` so they are prebundled in the
+initial run (both consumer vite configs now do this), then clear the stale
+cache once — delete `node_modules/.vite` or start with `npm run dev -- --force`.
+
 ---
 
 ## Full local test walkthrough (all three apps)

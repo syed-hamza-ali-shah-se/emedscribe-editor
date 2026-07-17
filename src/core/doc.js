@@ -14,7 +14,16 @@ export function newBlockId() {
 
 export function clone(value) {
   if (value == null) return value;
-  if (typeof structuredClone === 'function') return structuredClone(value);
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch {
+      // Vue/Pinia reactive proxies (e.g. a template's content_json read
+      // straight from a store) are not structured-cloneable and throw
+      // DataCloneError. Documents are plain JSON, and JSON.stringify sees
+      // through proxies, so the round trip below is an equivalent deep copy.
+    }
+  }
   return JSON.parse(JSON.stringify(value));
 }
 

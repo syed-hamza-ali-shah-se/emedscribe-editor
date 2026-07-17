@@ -43,10 +43,10 @@ export function templateEditorExtensions({ variables = () => [] } = {}) {
 
 /**
  * Creates a template editor instance. `content` is the template's TipTap JSON
- * (templates.content_json — run legacy text through templateTextToDoc first
- * if it's missing); `variables` is an array or getter of known variable rows
- * ({ key, kind?, options?, default?, label? } or plain key strings) for the
- * insert suggestion. Any other TipTap Editor option passes straight through.
+ * (templates.content_json; null starts an empty template); `variables` is an
+ * array or getter of known variable rows ({ key, kind?, options?, default?,
+ * label? } or plain key strings) for the insert suggestion. Any other TipTap
+ * Editor option passes straight through.
  */
 export function createTemplateEditor({ content = null, variables = () => [], ...editorOptions } = {}) {
   return new Editor({

@@ -32,13 +32,11 @@ Pin a tag, not a branch, so app builds are reproducible. See
 src/
   core/               pure JSON — no TipTap/Vue imports; usable anywhere
     values.js         formatVariableDisplay / parseVariableValue / composeVariableValue
-    doc.js            walk, inlineText, templateTextToDoc (JS mirror of the
-                      backend converter), normalizeBlock, matchBlockIds
+    doc.js            walk, inlineText, extractVariables and friends
     instantiate.js    templateDoc ⊕ values → noteDoc            (§2.5)
     extract.js        noteDoc → flat values map                 (§2.6)
     merge.js          mergeFollowup — template-centric 3-way merge (§2.7)
     serialize.js      toPlainText / toClipboardHtml             (§2.12)
-    legacyShim.js     one-time __static_* edit replay for pre-rollout notes
   schema/
     VariableNode.js   inline `variable` node; node view dispatch by kind
     BlockIdExtension.js  stable per-block uuid attr + dedupe on edit/paste
@@ -62,8 +60,6 @@ import {
   createTemplateEditor, templateEditorExtensions,  // template editor
   instantiate, extractValues, mergeFollowup,       // document lifecycle
   toPlainText, toClipboardHtml,                    // clipboard
-  instantiateLegacy, hasLegacyStaticEdits,         // legacy notes
-  templateTextToDoc, matchBlockIds,                // conversion utilities
   formatVariableDisplay, parseVariableValue, composeVariableValue,
 } from '@emedscribe/editor';
 import '@emedscribe/editor/styles.css';
@@ -83,9 +79,7 @@ if (note.note_document) {
   docJson = mergeFollowup(prior.note_document, prior.template_snapshot,
                           followupTemplate, note.updated_note, note.regenerated_keys);
 } else {
-  docJson = hasLegacyStaticEdits(note.updated_note)
-    ? instantiateLegacy(template.content_json, template.template_content, note.updated_note)
-    : instantiate(note.template_snapshot ?? template.content_json, note.updated_note);
+  docJson = instantiate(note.template_snapshot ?? template.content_json, note.updated_note);
 }
 const editor = createNoteEditor({ content: docJson, phrases: () => store.dotPhrases });
 
@@ -105,9 +99,8 @@ await navigator.clipboard.write([new ClipboardItem({
 ## Template editing flow (extension settings / admin portal)
 
 ```js
-const docJson = template.content_json ?? templateTextToDoc(template.template_content);
 const editor = createTemplateEditor({
-  content: docJson,
+  content: template.content_json,   // null starts an empty template
   variables: () => knownVariableRows,   // [{ key, kind?, options?, default?, label? } | 'key']
 });
 // Bold toolbar button: editor.chain().focus().toggleBold().run()

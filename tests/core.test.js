@@ -5,9 +5,6 @@ import {
   composeVariableValue,
 } from '../src/core/values.js';
 import {
-  templateTextToDoc,
-  matchBlockIds,
-  normalizeBlock,
   inlineText,
   textToInline,
   extractVariables,
@@ -45,72 +42,6 @@ describe('values helpers', () => {
     const options = ['A', 'B', 'C'];
     expect(composeVariableValue(['C', 'A'], '', options)).toBe('A, C');
     expect(composeVariableValue([], '', options)).toBe('');
-  });
-});
-
-describe('templateTextToDoc (mirror of backend converter)', () => {
-  it('converts variables, options, bold and paragraph structure', () => {
-    let n = 0;
-    const ids = () => `id-${n++}`;
-    const converted = templateTextToDoc(
-      "**ALLERGIES:** {{ allergies | 'NKDA' }}\nBM: {{ bowel | 'Normal BM||Diarrhea' }}",
-      ids
-    );
-    expect(converted.content).toHaveLength(2);
-    const [line1, line2] = converted.content;
-    expect(line1.attrs.blockId).toBe('id-0');
-    expect(line1.content[0]).toEqual(b('ALLERGIES:'));
-    expect(line1.content[2].type).toBe('variable');
-    expect(line1.content[2].attrs).toMatchObject({
-      key: 'allergies', kind: 'text', options: [], default: 'NKDA',
-    });
-    const bowel = line2.content.find(node => node.type === 'variable');
-    expect(bowel.attrs).toMatchObject({
-      key: 'bowel', kind: 'multiselect',
-      options: ['Normal BM', 'Diarrhea'], default: 'Normal BM',
-    });
-  });
-
-  it('unescapes \\\' inside defaults and every {{ }} becomes one variable node', () => {
-    const text = "{{ a | 'it\\'s fine' }} and {{ b }} and {{ c | 'x||y||z' }}";
-    const converted = templateTextToDoc(text);
-    const variables = extractVariables(converted);
-    expect(variables.map(x => x.key)).toEqual(['a', 'b', 'c']);
-    expect(variables[0].default).toBe("it's fine");
-    expect(variables[2].options).toEqual(['x', 'y', 'z']);
-  });
-
-  it('empty lines become empty paragraphs with blockIds', () => {
-    const converted = templateTextToDoc('one\n\ntwo');
-    expect(converted.content).toHaveLength(3);
-    expect(converted.content[1].content).toBeUndefined();
-    expect(converted.content.every(block => block.attrs.blockId)).toBe(true);
-  });
-});
-
-describe('matchBlockIds', () => {
-  it('aligns identical blocks and pairs repeats positionally', () => {
-    const source = doc(
-      p('s1', t('SUBJECTIVE:')),
-      p('s2', t('---')),
-      p('s3', t('---')),
-      p('s4', t('unique to source'))
-    );
-    const target = doc(
-      p('x1', t('---')),
-      p('x2', t('SUBJECTIVE:')),
-      p('x3', t('---')),
-      p('x4', t('only in target'))
-    );
-    const matched = matchBlockIds(source, target);
-    expect(matched.content.map(block => block.attrs.blockId))
-      .toEqual(['s2', 's1', 's3', 'x4']);
-  });
-
-  it('normalizeBlock distinguishes bold, options and defaults', () => {
-    expect(normalizeBlock(p('a', t('x')))).not.toBe(normalizeBlock(p('a', b('x'))));
-    expect(normalizeBlock(p('a', v('k', { default: '1' }))))
-      .not.toBe(normalizeBlock(p('a', v('k', { default: '2' }))));
   });
 });
 

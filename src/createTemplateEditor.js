@@ -10,6 +10,7 @@ import { VariableNode } from './schema/VariableNode.js';
 import { BlockIdExtension } from './schema/BlockIdExtension.js';
 import { VariableInsert } from './plugins/variableInsert.js';
 import VariableChipView from './views/VariableChipView.vue';
+import { normalizeNewlines } from './core/doc.js';
 
 // atom: chips are selected/deleted as a unit; template variables carry no
 // text content, so nothing is lost by making the node opaque here.
@@ -50,7 +51,7 @@ export function templateEditorExtensions({ variables = () => [] } = {}) {
  */
 export function createTemplateEditor({ content = null, variables = () => [], ...editorOptions } = {}) {
   return new Editor({
-    content,
+    content: normalizeNewlines(content),
     extensions: templateEditorExtensions({ variables }),
     ...editorOptions,
   });

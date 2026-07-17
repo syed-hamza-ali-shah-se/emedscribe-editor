@@ -26,7 +26,7 @@
 //   - the follow-up template shares no blockIds with either prior input
 //     (unrelated templates)
 
-import { clone, walk, blocksOf, blockIdOf } from './doc.js';
+import { clone, walk, blocksOf, blockIdOf, textToInline } from './doc.js';
 import { formatVariableDisplay } from './values.js';
 import { instantiate } from './instantiate.js';
 
@@ -38,7 +38,7 @@ function refreshRegenerated(block, newValues, regeneratedKeys) {
     const attrs = node.attrs || {};
     if (!regeneratedKeys.has(attrs.key)) return;
     const display = formatVariableDisplay(newValues[attrs.key], attrs.default);
-    node.content = display ? [{ type: 'text', text: display }] : [];
+    node.content = textToInline(display);
   });
 }
 

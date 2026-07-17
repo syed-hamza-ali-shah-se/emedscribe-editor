@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+//
+// DOM-level regressions that the pure-JSON tests can't cover: the variable
+// schema accepting hardBreaks, Enter inserting a line break inside a
+// variable, and dropdown items inserting on mouse selection.
+import { describe, it, expect } from 'vitest';
+import { createNoteEditor } from '../src/createNoteEditor.js';
+import { doc, p, t } from './helpers.js';
+
+function multilineVariable() {
+  return {
+    type: 'variable',
+    attrs: { key: 'vitals', kind: 'text', options: [], default: '', label: null },
+    content: [
+      { type: 'text', text: 'BP: 120/80 mmHg' },
+      { type: 'hardBreak' },
+      { type: 'text', text: '- Temp: 98 F' },
+    ],
+  };
+}
+
+function variablePos(editor) {
+  let found = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (!found && node.type.name === 'variable') found = { node, pos };
+  });
+  return found;
+}
+
+describe('multi-line variable values', () => {
+  it('hardBreaks inside a variable survive the editor round trip', () => {
+    const editor = createNoteEditor({
+      content: doc(p('b1', t('Before '), multilineVariable())),
+    });
+    const json = editor.getJSON();
+    const variable = json.content[0].content[1];
+    expect(variable.type).toBe('variable');
+    expect(variable.content.map(n => n.type)).toEqual(['text', 'hardBreak', 'text']);
+    editor.destroy();
+  });
+
+  it('normalizes literal \\n text into hardBreaks on load', () => {
+    const legacy = {
+      type: 'variable',
+      attrs: { key: 'vitals', kind: 'text', options: [], default: '', label: null },
+      content: [{ type: 'text', text: 'BP: 120/80\n- Temp: 98' }],
+    };
+    const editor = createNoteEditor({ content: doc(p('b1', legacy)) });
+    const variable = editor.getJSON().content[0].content[0];
+    expect(variable.content.map(n => n.type)).toEqual(['text', 'hardBreak', 'text']);
+    expect(variable.content[0].text).toBe('BP: 120/80');
+    editor.destroy();
+  });
+
+  it('Enter inserts a hardBreak when the caret is inside a variable', () => {
+    const editor = createNoteEditor({
+      content: doc(p('b1', multilineVariable())),
+    });
+    const { node, pos } = variablePos(editor);
+    // caret at the end of the variable's content
+    editor.commands.setTextSelection(pos + node.nodeSize - 1);
+    const handled = editor.commands.keyboardShortcut('Enter');
+    expect(handled).toBe(true);
+    const variable = editor.getJSON().content[0].content[0];
+    expect(variable.content.map(n => n.type))
+      .toEqual(['text', 'hardBreak', 'text', 'hardBreak']);
+    editor.destroy();
+  });
+
+  it('Enter outside a variable still splits the paragraph', () => {
+    const editor = createNoteEditor({ content: doc(p('b1', t('plain text'))) });
+    editor.commands.setTextSelection(6);
+    editor.commands.keyboardShortcut('Enter');
+    expect(editor.getJSON().content).toHaveLength(2);
+    editor.destroy();
+  });
+});
+
+describe('dot phrase dropdown', () => {
+  it('inserts the phrase on mousedown of an item', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = createNoteEditor({
+      element: el,
+      content: doc(p('b1')),
+      phrases: () => [{ id: 1, triggers: ['.ros'], label: 'ROS', content: 'ROS line 1\nROS line 2' }],
+    });
+    editor.commands.focus('end');
+    editor.commands.insertContent('.');
+    await new Promise(r => setTimeout(r, 30));
+
+    const item = document.querySelector('.emeds-dot-dropdown .emeds-dot-item');
+    expect(item).toBeTruthy();
+    item.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    await new Promise(r => setTimeout(r, 10));
+
+    expect(editor.getText()).toContain('ROS line 1');
+    expect(document.querySelector('.emeds-dot-dropdown')).toBeNull();
+    editor.destroy();
+    el.remove();
+  });
+});

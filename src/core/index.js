@@ -15,6 +15,7 @@ export {
   blockIdOf,
   inlineText,
   textToInline,
+  normalizeNewlines,
   extractVariables,
   extractVariableKeys,
 } from './doc.js';

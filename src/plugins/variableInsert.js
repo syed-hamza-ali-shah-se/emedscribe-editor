@@ -10,6 +10,7 @@
 import { Extension } from '@tiptap/core';
 import { PluginKey } from '@tiptap/pm/state';
 import Suggestion from '@tiptap/suggestion';
+import { createSuggestionDropdown } from './suggestionDropdown.js';
 
 /** Lowercases and squashes anything that isn't [a-z0-9_] so typed queries
  *  become valid template keys ("Chief Complaint" -> "chief_complaint"). */
@@ -62,34 +63,12 @@ function variableNodeFor(item) {
   };
 }
 
-function createDropdown() {
-  const root = document.createElement('div');
-  root.className = 'emeds-dot-dropdown emeds-var-dropdown';
-  root.innerHTML = `
-    <div class="emeds-dot-header">
-      <span class="emeds-dot-title">Insert Variable</span>
-      <span class="emeds-dot-hint">↑↓ navigate · Enter select · Esc close</span>
-    </div>
-    <ul class="emeds-dot-list"></ul>
-  `;
-  return root;
-}
-
-// The dropdown mirrors the dot-phrase one (vanilla DOM, appended to <body>)
-// so the package stays renderer-agnostic.
+// The dropdown mirrors the dot-phrase one (shared vanilla-DOM renderer).
 function suggestionRenderer() {
-  let root = null;
-  let listEl = null;
-  let items = [];
-  let selectedIndex = 0;
-  let commandFn = null;
-
-  const renderItems = () => {
-    if (!listEl) return;
-    listEl.innerHTML = '';
-    items.forEach((item, index) => {
-      const li = document.createElement('li');
-      li.className = 'emeds-dot-item' + (index === selectedIndex ? ' is-active' : '');
+  return createSuggestionDropdown({
+    title: 'Insert Variable',
+    extraClass: 'emeds-var-dropdown',
+    renderItem: (li, item) => {
       const key = document.createElement('span');
       key.className = 'emeds-dot-trigger';
       key.textContent = item.isNew ? '+' : item.key;
@@ -99,76 +78,8 @@ function suggestionRenderer() {
         ? `New variable "${item.key}"`
         : item.label || '';
       li.append(key, label);
-      li.addEventListener('mousedown', e => {
-        e.preventDefault();
-        commandFn?.(item);
-      });
-      li.addEventListener('mouseenter', () => {
-        selectedIndex = index;
-        renderItems();
-      });
-      listEl.appendChild(li);
-      if (index === selectedIndex) li.scrollIntoView?.({ block: 'nearest' });
-    });
-  };
-
-  const position = clientRect => {
-    const rect = clientRect?.();
-    if (!rect || !root) return;
-    root.style.position = 'fixed';
-    root.style.zIndex = '9999';
-    root.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 300))}px`;
-    root.style.top = `${rect.bottom + 4}px`;
-  };
-
-  const update = props => {
-    items = props.items || [];
-    commandFn = props.command;
-    if (selectedIndex >= items.length) selectedIndex = 0;
-    if (root) root.style.display = items.length ? '' : 'none';
-    renderItems();
-    position(props.clientRect);
-  };
-
-  return {
-    onStart: props => {
-      root = createDropdown();
-      listEl = root.querySelector('.emeds-dot-list');
-      selectedIndex = 0;
-      document.body.appendChild(root);
-      update(props);
     },
-    onUpdate: update,
-    onKeyDown: ({ event }) => {
-      if (!items.length) return false;
-      if (event.key === 'ArrowDown') {
-        selectedIndex = (selectedIndex + 1) % items.length;
-        renderItems();
-        return true;
-      }
-      if (event.key === 'ArrowUp') {
-        selectedIndex = (selectedIndex - 1 + items.length) % items.length;
-        renderItems();
-        return true;
-      }
-      if (event.key === 'Enter') {
-        commandFn?.(items[selectedIndex]);
-        return true;
-      }
-      if (event.key === 'Escape') {
-        if (root) root.style.display = 'none';
-        return true;
-      }
-      return false;
-    },
-    onExit: () => {
-      root?.remove();
-      root = null;
-      listEl = null;
-      items = [];
-      commandFn = null;
-    },
-  };
+  });
 }
 
 export const VariableInsert = Extension.create({

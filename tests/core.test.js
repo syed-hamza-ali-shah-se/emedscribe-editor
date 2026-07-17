@@ -8,6 +8,7 @@ import {
   clone,
   inlineText,
   textToInline,
+  normalizeNewlines,
   extractVariables,
   extractVariableKeys,
 } from '../src/core/doc.js';
@@ -28,6 +29,42 @@ describe('doc helpers', () => {
     expect(copy).toEqual(source);
     copy.content[0].attrs.blockId = 'changed';
     expect(source.content[0].attrs.blockId).toBe('b1');
+  });
+
+  it('normalizeNewlines expands literal \\n text nodes into hardBreak runs', () => {
+    const input = doc(p('b1',
+      { type: 'text', text: 'bold\nrun', marks: [{ type: 'bold' }] },
+      v('vitals', {}, ''),
+    ));
+    input.content[0].content[1].content = [{ type: 'text', text: 'BP: 120\n- Temp: 98' }];
+
+    const out = normalizeNewlines(input);
+    const [para] = out.content;
+    expect(para.content.slice(0, 3)).toEqual([
+      { type: 'text', text: 'bold', marks: [{ type: 'bold' }] },
+      { type: 'hardBreak' },
+      { type: 'text', text: 'run', marks: [{ type: 'bold' }] },
+    ]);
+    expect(para.content[3].content).toEqual([
+      { type: 'text', text: 'BP: 120' },
+      { type: 'hardBreak' },
+      { type: 'text', text: '- Temp: 98' },
+    ]);
+    // untouched input, idempotent output
+    expect(input.content[0].content[0].text).toBe('bold\nrun');
+    expect(normalizeNewlines(out)).toEqual(out);
+  });
+
+  it('instantiate renders multi-line values as hardBreak runs', () => {
+    const template = doc(p('b1', v('vitals')));
+    const note = instantiate(template, { vitals: 'BP: 120\n- Temp: 98' });
+    expect(note.content[0].content[0].content).toEqual([
+      { type: 'text', text: 'BP: 120' },
+      { type: 'hardBreak' },
+      { type: 'text', text: '- Temp: 98' },
+    ]);
+    // round-trip: extraction sees the newline again
+    expect(inlineText(note.content[0].content[0])).toBe('BP: 120\n- Temp: 98');
   });
 });
 

@@ -53,6 +53,32 @@ export function inlineText(node) {
   return out;
 }
 
+/**
+ * Splits any text node containing a literal '\n' into text + hardBreak runs
+ * (marks preserved on the text pieces). Early documents and generated values
+ * stored newlines as raw '\n' inside a single text node; those render fine
+ * until ProseMirror re-parses the DOM (first edit, or any class flip on the
+ * node), which collapses them to spaces. Normalizing on load makes the line
+ * breaks real hardBreak nodes, which survive editing.
+ */
+export function normalizeNewlines(doc) {
+  if (!doc || typeof doc !== 'object') return doc;
+  const out = clone(doc);
+  const fix = node => {
+    if (!Array.isArray(node.content)) return;
+    node.content.forEach(fix);
+    if (!node.content.some(c => c.type === 'text' && (c.text || '').includes('\n'))) return;
+    node.content = node.content.flatMap(c => {
+      if (c.type !== 'text' || !(c.text || '').includes('\n')) return [c];
+      return textToInline(c.text).map(piece =>
+        piece.type === 'text' && c.marks ? { ...piece, marks: c.marks } : piece
+      );
+    });
+  };
+  fix(out);
+  return out;
+}
+
 /** A plain string (possibly multi-line) -> inline nodes with hardBreaks. */
 export function textToInline(text) {
   const nodes = [];

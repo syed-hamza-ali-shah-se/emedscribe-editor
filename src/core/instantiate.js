@@ -1,6 +1,6 @@
 // §2.5 of the architecture doc: templateDoc ⊕ values -> noteDoc.
 
-import { clone, walk, blocksOf, newBlockId } from './doc.js';
+import { clone, walk, blocksOf, newBlockId, textToInline } from './doc.js';
 import { formatVariableDisplay } from './values.js';
 
 /**
@@ -22,7 +22,9 @@ export function instantiate(templateDoc, values = {}) {
     if (node.type !== 'variable') return;
     const attrs = node.attrs || {};
     const display = formatVariableDisplay(values[attrs.key], attrs.default);
-    node.content = display ? [{ type: 'text', text: display }] : [];
+    // Multi-line values (vitals, med lists) become text + hardBreak runs —
+    // literal '\n' inside a text node does not survive DOM re-parsing.
+    node.content = textToInline(display);
   });
 
   return doc;

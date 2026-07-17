@@ -32,6 +32,16 @@
   box-shadow: 0 0 0 2px #93c5fd;
 }
 
+/* An EMPTY text variable previews its default (dimmed) — that is exactly what
+   copy/save will emit for it (serialize.js falls back to the default). The
+   pseudo-element is not real document text, so extraction still sees ''. */
+.emeds-variable-text.is-empty::before {
+  content: attr(data-variable-default);
+  color: #64748b;
+  font-style: italic;
+  pointer-events: none;
+}
+
 /* Picker trigger (select / multiselect) */
 .emeds-variable-picker {
   outline: none;

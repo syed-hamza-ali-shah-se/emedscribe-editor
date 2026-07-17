@@ -60,6 +60,7 @@ import {
   parseVariableValue,
   composeVariableValue,
 } from '../core/values.js';
+import { textToInline } from '../core/doc.js';
 
 const props = defineProps(nodeViewProps);
 
@@ -97,8 +98,18 @@ function writeValue(next) {
   const start = pos + 1;
   const end = pos + node.nodeSize - 1;
   let tr = state.tr;
-  if (next) tr = tr.replaceWith(start, end, state.schema.text(next));
-  else if (end > start) tr = tr.delete(start, end);
+  if (next) {
+    // '\n' in a value becomes a real hardBreak (never a literal newline in a
+    // text node — DOM re-parsing collapses those to spaces).
+    const content = textToInline(next).map(n =>
+      n.type === 'hardBreak'
+        ? state.schema.nodes.hardBreak.create()
+        : state.schema.text(n.text)
+    );
+    tr = tr.replaceWith(start, end, content);
+  } else if (end > start) {
+    tr = tr.delete(start, end);
+  }
   view.dispatch(tr);
 }
 

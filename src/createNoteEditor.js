@@ -10,6 +10,7 @@ import { VariableNode } from './schema/VariableNode.js';
 import { BlockIdExtension } from './schema/BlockIdExtension.js';
 import { TabNavigation } from './plugins/tabNavigation.js';
 import { DotPhrases } from './plugins/dotPhrases.js';
+import { normalizeNewlines } from './core/doc.js';
 
 export function noteEditorExtensions({ phrases = () => [] } = {}) {
   return [
@@ -40,7 +41,9 @@ export function noteEditorExtensions({ phrases = () => [] } = {}) {
  */
 export function createNoteEditor({ content = null, phrases = () => [], ...editorOptions } = {}) {
   return new Editor({
-    content,
+    // Older saved documents store multi-line values as literal '\n' in text
+    // nodes; normalize them to hardBreaks so they survive editing.
+    content: normalizeNewlines(content),
     extensions: noteEditorExtensions({ phrases }),
     ...editorOptions,
   });

@@ -1,6 +1,6 @@
 {
   "name": "@emedscribe/editor",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Shared TipTap 2 note/template editor for eMedScribe (extension + admin portal): document model, variable nodes, follow-up merge, serializers.",
   "type": "module",
   "main": "src/index.js",
@@ -28,6 +28,8 @@
     "vue": "^3.3.0"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.8",
+    "jsdom": "^29.1.1",
     "vitest": "^2.1.9"
   },
   "repository": {

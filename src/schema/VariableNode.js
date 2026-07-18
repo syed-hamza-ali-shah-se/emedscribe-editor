@@ -142,6 +142,32 @@ export const VariableNode = Node.create({
             }
             return decos.length ? DecorationSet.create(state.doc, decos) : null;
           },
+
+          // Typing with the caret just AFTER an inline-editable variable
+          // continues the variable's value. That boundary position is
+          // visually identical to "end of the value", but ProseMirror's
+          // default sends the text to the parent paragraph — i.e. into the
+          // template text. Mirrors the Enter handling below. Template-mode
+          // chips (atom) and picker kinds keep the default: typing after
+          // them IS template/paragraph text.
+          handleTextInput(view, from, to, text) {
+            if (from !== to) return false;
+            const $pos = view.state.doc.resolve(from);
+            const before = $pos.nodeBefore;
+            if (
+              !before ||
+              before.type.name !== name ||
+              before.type.spec.atom ||
+              PICKER_KINDS.has(before.attrs.kind)
+            ) {
+              return false;
+            }
+            const inside = from - 1; // just inside the closing edge
+            const tr = view.state.tr.insertText(text, inside, inside);
+            tr.setSelection(TextSelection.create(tr.doc, inside + text.length));
+            view.dispatch(tr);
+            return true;
+          },
         },
       }),
     ];

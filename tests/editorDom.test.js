@@ -99,6 +99,31 @@ describe('multi-line variable values', () => {
   });
 });
 
+describe('typing at the end-of-variable boundary', () => {
+  it('routes typed text into the variable value', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = createNoteEditor({
+      element: el,
+      content: doc(p('b1', multilineVariable(), t(' after'))),
+    });
+    const { node, pos } = variablePos(editor);
+    const boundary = pos + node.nodeSize; // caret just after the variable
+    editor.commands.setTextSelection(boundary);
+    const handled = editor.view.someProp('handleTextInput', f =>
+      f(editor.view, boundary, boundary, 'X'));
+    expect(handled).toBe(true);
+
+    const variable = editor.getJSON().content[0].content[0];
+    expect(variable.content.at(-1).text.endsWith('X')).toBe(true);
+    // paragraph text after the variable untouched, caret still inside
+    expect(editor.getJSON().content[0].content[1].text).toBe(' after');
+    expect(editor.state.selection.$from.parent.type.name).toBe('variable');
+    editor.destroy();
+    el.remove();
+  });
+});
+
 describe('variable highlighting decorations', () => {
   it('flashVariable decorates the node and clears after the duration', async () => {
     const el = document.createElement('div');

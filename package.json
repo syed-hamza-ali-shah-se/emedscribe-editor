@@ -1,6 +1,6 @@
 {
   "name": "@emedscribe/editor",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Shared TipTap 2 note/template editor for eMedScribe (extension + admin portal): document model, variable nodes, follow-up merge, serializers.",
   "type": "module",
   "main": "src/index.js",

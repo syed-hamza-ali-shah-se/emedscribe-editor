@@ -13,6 +13,16 @@ export function formatVariableDisplay(raw, defaultValue) {
     : value;
 }
 
+// Fill text for a variable node when a document is (re)built:
+// value -> default -> first dropdown option. The options fallback is what
+// makes dropdowns open with their first option preselected instead of empty.
+export function initialVariableFill(raw, attrs = {}) {
+  const display = formatVariableDisplay(raw, attrs.default);
+  if (display) return display;
+  const options = attrs.options || [];
+  return options.length ? options[0] : '';
+}
+
 // A multi-option variable's value is stored as a single ", "-joined string.
 // Split it back into the options it contains (in template-defined order) plus
 // whatever free text remains. Tokens that match no option (including options

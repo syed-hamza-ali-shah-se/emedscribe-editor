@@ -1,7 +1,7 @@
 // §2.5 of the architecture doc: templateDoc ⊕ values -> noteDoc.
 
 import { clone, walk, blocksOf, newBlockId, textToInline } from './doc.js';
-import { formatVariableDisplay } from './values.js';
+import { initialVariableFill } from './values.js';
 
 /**
  * Instantiates a template document with a flat values map. Variable nodes get
@@ -21,7 +21,7 @@ export function instantiate(templateDoc, values = {}) {
   walk(doc, node => {
     if (node.type !== 'variable') return;
     const attrs = node.attrs || {};
-    const display = formatVariableDisplay(values[attrs.key], attrs.default);
+    const display = initialVariableFill(values[attrs.key], attrs);
     // Multi-line values (vitals, med lists) become text + hardBreak runs —
     // literal '\n' inside a text node does not survive DOM re-parsing.
     node.content = textToInline(display);

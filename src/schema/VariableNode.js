@@ -8,11 +8,20 @@
 //                                 no special casing.
 
 import { Node, mergeAttributes } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import VariablePickerView from '../views/VariablePickerView.vue';
 
 const PICKER_KINDS = new Set(['select', 'multiselect']);
+
+// Highlighting is decoration-driven. Mutating a text variable's DOM classes
+// from outside ProseMirror doesn't work: the styled span IS the contentDOM,
+// so the mutation observer re-parses and redraws the node, wiping the class
+// (and `:focus-within` never matches — spans inside a contenteditable are
+// never themselves focused). Decorations are applied by ProseMirror's own
+// renderer, which the observer ignores.
+const flashKey = new PluginKey('variableFlash');
 
 export const VariableNode = Node.create({
   name: 'variable',
@@ -71,6 +80,71 @@ export const VariableNode = Node.create({
 
   renderHTML({ HTMLAttributes }) {
     return ['span', mergeAttributes({ class: 'emeds-variable' }, HTMLAttributes), 0];
+  },
+
+  addCommands() {
+    return {
+      /**
+       * Flashes the first variable with `key` (sidebar navigation). Scrolling
+       * is the caller's concern — reading view.nodeDOM is safe, writing to it
+       * is not.
+       */
+      flashVariable: (key, duration = 1600) => ({ state, dispatch, view }) => {
+        let target = null;
+        state.doc.descendants((node, pos) => {
+          if (!target && node.type.name === this.name && node.attrs.key === key) {
+            target = { from: pos, to: pos + node.nodeSize };
+          }
+          return !target;
+        });
+        if (!target) return false;
+        if (dispatch) {
+          dispatch(state.tr.setMeta(flashKey, target).setMeta('addToHistory', false));
+          setTimeout(() => {
+            if (!view.isDestroyed) {
+              view.dispatch(view.state.tr.setMeta(flashKey, null).setMeta('addToHistory', false));
+            }
+          }, duration);
+        }
+        return true;
+      },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const name = this.name;
+    return [
+      new Plugin({
+        key: flashKey,
+        state: {
+          init: () => null,
+          apply(tr, prev) {
+            const meta = tr.getMeta(flashKey);
+            if (meta !== undefined) return meta;
+            if (!prev) return null;
+            return { from: tr.mapping.map(prev.from), to: tr.mapping.map(prev.to) };
+          },
+        },
+        props: {
+          decorations(state) {
+            const decos = [];
+            const flash = flashKey.getState(state);
+            if (flash && flash.to > flash.from) {
+              decos.push(Decoration.node(flash.from, flash.to, { class: 'is-highlighted' }));
+            }
+            // the variable the caret is currently inside
+            const { $from } = state.selection;
+            for (let depth = $from.depth; depth > 0; depth--) {
+              if ($from.node(depth).type.name === name) {
+                decos.push(Decoration.node($from.before(depth), $from.after(depth), { class: 'is-active' }));
+                break;
+              }
+            }
+            return decos.length ? DecorationSet.create(state.doc, decos) : null;
+          },
+        },
+      }),
+    ];
   },
 
   addKeyboardShortcuts() {

@@ -13,6 +13,7 @@ import {
   extractVariableKeys,
 } from '../src/core/doc.js';
 import { instantiate } from '../src/core/instantiate.js';
+import { mergeFollowup } from '../src/core/merge.js';
 import { extractValues } from '../src/core/extract.js';
 import { toPlainText, toClipboardHtml } from '../src/core/serialize.js';
 import { doc, p, t, b, br, v } from './helpers.js';
@@ -65,6 +66,27 @@ describe('doc helpers', () => {
     ]);
     // round-trip: extraction sees the newline again
     expect(inlineText(note.content[0].content[0])).toBe('BP: 120\n- Temp: 98');
+  });
+
+  it('dropdowns preselect their first option when value and default are empty', () => {
+    const template = doc(p('b1',
+      v('risk', { options: ['High', 'Moderate', '***'] }),
+      t(' / '),
+      v('resp', { options: ['Room air', 'O2 via NC'] }),
+      t(' / '),
+      v('allergies', { default: 'NKDA' }),
+    ));
+    const note = instantiate(template, { resp: 'O2 via NC' });
+    const [riskNode, , respNode, , allergiesNode] = note.content[0].content;
+    expect(inlineText(riskNode)).toBe('High');       // first option preselected
+    expect(inlineText(respNode)).toBe('O2 via NC');  // explicit value wins
+    expect(inlineText(allergiesNode)).toBe('NKDA');  // default wins over options fallback
+
+    // Follow-up refresh of a regenerated key behaves the same
+    const snapshot = clone(template);
+    const followup = clone(template);
+    const merged = mergeFollowup(note, snapshot, followup, {}, ['risk']);
+    expect(inlineText(merged.content[0].content[0])).toBe('High');
   });
 
   it('toClipboardHtml emits highlights as inline background-color', () => {

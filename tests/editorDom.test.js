@@ -99,6 +99,41 @@ describe('multi-line variable values', () => {
   });
 });
 
+describe('variable highlighting decorations', () => {
+  it('flashVariable decorates the node and clears after the duration', async () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = createNoteEditor({
+      element: el,
+      content: doc(p('b1', t('before '), multilineVariable())),
+    });
+    expect(editor.view.dom.querySelector('.is-highlighted')).toBeNull();
+    expect(editor.commands.flashVariable('vitals', 40)).toBe(true);
+    expect(editor.view.dom.querySelector('.emeds-variable.is-highlighted')).toBeTruthy();
+    expect(editor.commands.flashVariable('no_such_key')).toBe(false);
+    await new Promise(r => setTimeout(r, 80));
+    expect(editor.view.dom.querySelector('.is-highlighted')).toBeNull();
+    editor.destroy();
+    el.remove();
+  });
+
+  it('the variable under the caret gets is-active', () => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = createNoteEditor({
+      element: el,
+      content: doc(p('b1', multilineVariable(), t(' after'))),
+    });
+    const { pos } = variablePos(editor);
+    editor.commands.setTextSelection(pos + 2); // inside the value
+    expect(editor.view.dom.querySelector('.emeds-variable.is-active')).toBeTruthy();
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1); // out in the paragraph
+    expect(editor.view.dom.querySelector('.emeds-variable.is-active')).toBeNull();
+    editor.destroy();
+    el.remove();
+  });
+});
+
 describe('dot phrase dropdown', () => {
   it('inserts the phrase on mousedown of an item', async () => {
     const el = document.createElement('div');

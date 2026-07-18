@@ -27,7 +27,7 @@
 //     (unrelated templates)
 
 import { clone, walk, blocksOf, blockIdOf, textToInline } from './doc.js';
-import { formatVariableDisplay } from './values.js';
+import { initialVariableFill } from './values.js';
 import { instantiate } from './instantiate.js';
 
 const START = '__start__';
@@ -37,7 +37,7 @@ function refreshRegenerated(block, newValues, regeneratedKeys) {
     if (node.type !== 'variable') return;
     const attrs = node.attrs || {};
     if (!regeneratedKeys.has(attrs.key)) return;
-    const display = formatVariableDisplay(newValues[attrs.key], attrs.default);
+    const display = initialVariableFill(newValues[attrs.key], attrs);
     node.content = textToInline(display);
   });
 }

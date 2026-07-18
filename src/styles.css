@@ -27,7 +27,14 @@
   transition: background-color 0.15s, box-shadow 0.15s;
 }
 
-.emeds-variable-text:focus-within,
+.emeds-variable-text:hover {
+  background-color: rgba(59, 130, 246, 0.08);
+  box-shadow: inset 0 -1px 0 rgba(147, 197, 253, 0.9);
+}
+
+/* is-active: caret is inside the variable (selection decoration);
+   is-highlighted: sidebar-driven flash (flashVariable command decoration). */
+.emeds-variable.is-active,
 .emeds-variable.is-highlighted {
   background-color: #dbeafe;
   box-shadow: 0 0 0 2px #93c5fd;

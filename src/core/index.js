@@ -3,6 +3,7 @@
 
 export {
   formatVariableDisplay,
+  initialVariableFill,
   parseVariableValue,
   composeVariableValue,
 } from './values.js';

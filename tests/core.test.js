@@ -19,7 +19,7 @@ import { doc, p, t, b, br, v } from './helpers.js';
 describe('doc helpers', () => {
   it('clone deep-copies documents wrapped in a Proxy (Vue reactive)', () => {
     // structuredClone throws DataCloneError on proxies; consumers hand us
-    // content_json straight out of reactive stores, so clone must survive it.
+    // template_content straight out of reactive stores, so clone must survive it.
     const wrap = value => typeof value === 'object' && value !== null
       ? new Proxy(value, { get: (t2, k) => wrap(t2[k]) })
       : value;
@@ -97,7 +97,7 @@ describe('values helpers', () => {
   });
 });
 
-// Documents arrive already built (backend note_document / POST /templates/preview),
+// Documents arrive already built (backend note_document),
 // so this covers reading values back out of one, not constructing it.
 describe('extractValues', () => {
   it('reads variable values in document order', () => {

@@ -18,7 +18,7 @@ export function clone(value) {
     try {
       return structuredClone(value);
     } catch {
-      // Vue/Pinia reactive proxies (e.g. a template's content_json read
+      // Vue/Pinia reactive proxies (e.g. a template's template_content read
       // straight from a store) are not structured-cloneable and throw
       // DataCloneError. Documents are plain JSON, and JSON.stringify sees
       // through proxies, so the round trip below is an equivalent deep copy.
@@ -36,10 +36,6 @@ export function walk(node, fn) {
 
 export function blocksOf(doc) {
   return (doc && doc.content) || [];
-}
-
-export function blockIdOf(block) {
-  return (block && block.attrs && block.attrs.blockId) || null;
 }
 
 /** Concatenated text of a node's inline content; hardBreak -> '\n'. */

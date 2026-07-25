@@ -1,4 +1,4 @@
-// Template-mode variable insertion (§2.11): typing `{{` or `/` opens a
+// Template-mode variable insertion: typing `{{` or `/` opens a
 // suggestion dropdown listing the known variable keys plus a "new variable…"
 // entry. Selecting an item replaces the trigger text with a `variable` node
 // (empty content — values only exist in notes, not templates).

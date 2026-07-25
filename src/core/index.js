@@ -12,7 +12,6 @@ export {
   clone,
   walk,
   blocksOf,
-  blockIdOf,
   inlineText,
   textToInline,
   normalizeNewlines,
@@ -20,8 +19,7 @@ export {
   extractVariableKeys,
 } from './doc.js';
 
-// Document *construction* — instantiate and the follow-up carry-forward merge —
-// lives in the backend (emedscribe-backend/src/service/note_document.py). Notes
-// arrive built; templates are previewed through POST /templates/preview.
+// Document construction (instantiate + the follow-up merge) lives in the
+// backend: emedscribe-backend/src/service/note_document.py. Notes arrive built.
 export { extractValues } from './extract.js';
 export { toPlainText, toClipboardHtml } from './serialize.js';

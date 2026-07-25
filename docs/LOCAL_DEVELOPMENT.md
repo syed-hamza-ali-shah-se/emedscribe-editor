@@ -123,17 +123,17 @@ commit package.json + package-lock.json.
 
 ## The backend
 
-The backend is Python — it does **not** consume this package. It has its own
-mirror of the template converter (`src/service/template_converter.py`), kept
-behaviorally identical to `src/core/doc.js` here (both sides have tests; if
-you change conversion/normalization rules, change BOTH and run both suites).
+The backend is Python — it does **not** consume this package. It owns document
+*construction* (`src/service/note_document.py`: instantiate + the follow-up
+merge), so notes arrive built and this package only edits and serializes them.
+The one rule duplicated on both sides is `formatVariableDisplay` / `_variable_text`
+(empty → default, "not in records" → default); change one, change the other.
 
 Run it locally exactly as before, e.g.:
 
 ```bash
 cd emedscribe-backend
 docker compose -f docker-compose.local.yaml up   # API + worker + db
-python3 -m pytest tests/                          # converter tests live here
 ```
 
 Point the extension/portal at `http://localhost:<port>` via their existing
@@ -194,7 +194,7 @@ show exactly one copy of each; if not, check the `resolve.dedupe` config
 
 Editor `< 0.3.1` used `structuredClone` in `clone()`, which throws when a
 consumer passes a document straight out of a Vue/Pinia store (reactive
-Proxy — e.g. `selectedTemplate.content_json`). Fixed in 0.3.1 (falls back
+Proxy — e.g. `selectedTemplate.template_content`). Fixed in 0.3.1 (falls back
 to a JSON round trip). Bump the consumer's `@emedscribe/editor` pin and
 reinstall.
 
@@ -214,27 +214,26 @@ cache once — delete `node_modules/.vite` or start with `npm run dev -- --force
 
 ## Full local test walkthrough (all three apps)
 
-### 1. Backend (`emedscribe-backend`, branch `claude/note-editor-architecture-5detjc-mqmmvq`)
+### 1. Backend
 
-Run it exactly as documented in its `docs/RUNNING.md` (Postgres via
-docker compose; API + worker on the host or in containers). The redesign
-adds two one-time steps after pulling the branch:
+Run it as documented in its `docs/RUNNING.md` (Postgres via docker compose;
+API + worker on the host or in containers), then apply the migration:
 
 ```bash
-docker compose -f docker-compose.local.yaml up -d postgres
-python -m alembic upgrade head                       # adds templates.content_json,
-                                                     # notes.note_document / template_snapshot /
-                                                     # prior_note_id
-python -m scripts.backfill_template_json --dry-run   # report what would convert
-python -m scripts.backfill_template_json             # convert templates to TipTap JSON
+python -m alembic upgrade head   # templates.template_content -> JSONB;
+                                 # notes.note_document / template_block_ids / prior_note_id
 ```
 
-Then start the API (`uvicorn src.main:app --reload --port 8000`) and the
-worker (`python -m procrastinate --app=src.worker.tasks.app worker
---concurrency=1`) as usual. Sanity check: `GET /templates` in Swagger
-(http://localhost:8000/docs) should now include `content_json` on every row.
+The migration does **not** convert existing text templates — it drops them.
+Author replacements in the admin portal before generating any note, or
+`create_note` will reject every template as empty.
 
-### 2. Chrome extension (branch `claude/note-editor-architecture-5detjc-mqmmvq`)
+### 2. Admin portal
+
+`npm install && npm run dev`. Create one INITIAL and one FOLLOW_UP template in
+Manage Templates using the TipTap editor (`{{` or `/` inserts a variable).
+
+### 3. Chrome extension
 
 ```powershell
 npm install          # see Troubleshooting if ERESOLVE
@@ -244,20 +243,8 @@ npm run build:dev    # dev manifest -> talks to http://localhost:8000
 Load `dist/` as an unpacked extension (chrome://extensions → Developer mode
 → Load unpacked). Extensions loaded unpacked report `installType:
 'development'`, which is what routes API calls to localhost — no extra
-config needed.
-
-The new editor is ON by default (`useNewNoteEditor` in
-`chrome.storage.local`). The sparkles button in the editor toolbar toggles
-between the new TipTap editor and the classic renderer; any failure opening
-a note in the new editor automatically falls back to the classic one.
-
-### 3. Admin portal (branch `claude/note-editor-architecture-5detjc-mqmmvq`)
-
-No code changes yet by design — the portal's TipTap template editor is
-Phase 3.2. Run it as always (`npm install && npm run dev`). Template edits
-still go through the textarea as `template_content` text; the backend shim
-converts server-side and keeps `content_json` in sync, so portal edits are
-fully compatible with the new editor.
+config needed. Templates are read-only here; pick your defaults under
+Settings → Templates.
 
 ### 4. What to test (maps to the acceptance criteria)
 
@@ -277,13 +264,7 @@ fully compatible with the new editor.
    opens with your edits carried, deleted section still gone,
    vitals/meds/labs refreshed from the new run, and any section newly added
    to the follow-up template inserted in place.
-7. **Pasted prior note**: create a follow-up with pasted prior-note text →
-   values (including dropdown pre-selections) populate the follow-up
-   template; save; the *next* follow-up gets the full document merge.
-8. **Legacy note**: open a pre-redesign note that had edited static text
-   (`__static_*` keys in `updated_note`) → the edits appear once in the
-   document; after saving, the synthetic keys are gone from the payload.
-9. **Clipboard**: Copy & Save → paste into Word (bold headings, real
+7. **No baseline**: request a follow-up for a resident with no prior note →
+   rejected with "generate an Initial note first", no credit deducted.
+8. **Clipboard**: Copy & Save → paste into Word (bold headings, real
    paragraphs) and into a plain-text field (clean text, defaults filled).
-10. **Fallback**: toggle the sparkles button → classic renderer still works
-    unchanged.

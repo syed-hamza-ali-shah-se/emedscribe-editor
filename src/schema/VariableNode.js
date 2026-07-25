@@ -1,4 +1,4 @@
-// The `variable` inline node — the heart of the design (§2.3).
+// The `variable` inline node — the heart of the design.
 //
 // kind: 'text'                 -> highlighted inline span, content editable
 //                                 in place (plain node view with contentDOM).

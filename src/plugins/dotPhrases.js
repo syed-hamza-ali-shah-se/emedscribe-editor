@@ -1,7 +1,7 @@
-// Dot-phrase autocomplete (§2.8), rebuilt on TipTap's Suggestion utility.
-// Trigger '.' anywhere in the document; filtering matches the legacy
-// useDotPhraseAutocomplete.js logic exactly. The dropdown is vanilla DOM so
-// the package stays renderer-agnostic here (no Teleport/app context needed).
+// Dot-phrase autocomplete on TipTap's Suggestion utility. Trigger '.' anywhere
+// in the document; filtering matches the extension's old contenteditable
+// autocomplete. The dropdown is vanilla DOM so the package stays
+// renderer-agnostic here (no Teleport/app context needed).
 //
 // Phrases are pure data rows: { id, triggers: ['.ros', ...], label, content }.
 // Pass them as an array or a getter function (for reactive stores).

@@ -78,7 +78,7 @@
 </template>
 
 <script setup>
-// Template-mode node view (§2.11): the variable renders as a key/label chip;
+// Template-mode node view: the variable renders as a key/label chip;
 // clicking it opens the inspector where key/kind/options/default/label are
 // edited. Everything is drafted locally and committed to the node attrs when
 // the inspector closes, so half-typed edits never hit the document.

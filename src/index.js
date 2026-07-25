@@ -1,5 +1,5 @@
 // @emedscribe/editor — public API. Everything the extension and the admin
-// portal use comes through here (architecture doc §2.13).
+// portal use comes through here.
 //
 // Pure-JSON helpers (no TipTap/Vue imports) are also available standalone via
 // '@emedscribe/editor/core'.

@@ -1,5 +1,5 @@
-// Template-mode editor factory (§2.11). Same schema as the note editor —
-// documents written here ARE templates.content_json — but variable nodes are
+// Template-mode editor factory. Same schema as the note editor —
+// documents written here ARE templates.template_content — but variable nodes are
 // atomic key/label chips with an inspector instead of value editors, and the
 // note-editing plugins (tab navigation, dot phrases) are replaced by the
 // `{{`/`/` variable-insert suggestion.
@@ -46,7 +46,7 @@ export function templateEditorExtensions({ variables = () => [] } = {}) {
 
 /**
  * Creates a template editor instance. `content` is the template's TipTap JSON
- * (templates.content_json; null starts an empty template); `variables` is an
+ * (templates.template_content; null starts an empty template); `variables` is an
  * array or getter of known variable rows ({ key, kind?, options?, default?,
  * label? } or plain key strings) for the insert suggestion. Any other TipTap
  * Editor option passes straight through.

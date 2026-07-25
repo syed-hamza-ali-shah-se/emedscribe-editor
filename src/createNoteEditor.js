@@ -1,4 +1,4 @@
-// Editor factories. The note schema is deliberately small (§2.3): doc,
+// Editor factories. The note schema is deliberately small: doc,
 // paragraph, text, hardBreak, bold — plus variable nodes, blockIds, tab
 // navigation and dot phrases. Everything StarterKit adds beyond that is
 // disabled so pasted content can't smuggle in structures the backend and the

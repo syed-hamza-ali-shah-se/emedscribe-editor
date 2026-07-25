@@ -1,4 +1,4 @@
-// Tab / Shift-Tab jump between unfilled slots (§2.3): `***` wildcards in text
+// Tab / Shift-Tab jump between unfilled slots: `***` wildcards in text
 // and empty variable nodes. The target is selected so the user types over it.
 
 import { Extension } from '@tiptap/core';

@@ -1,4 +1,4 @@
-// Every top-level block carries a stable `blockId` uuid (§2.3). This extension
+// Every top-level block carries a stable `blockId` uuid. This extension
 // declares the attribute on paragraphs and keeps it well-formed while editing:
 //   - splitting a paragraph (Enter) does NOT copy the id (keepOnSplit: false);
 //   - any block without an id — new paragraph, pasted content — gets a fresh

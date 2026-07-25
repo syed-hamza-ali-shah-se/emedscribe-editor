@@ -1,16 +1,9 @@
-// §2.6 of the architecture doc: noteDoc -> flat values map.
-
 import { walk, inlineText } from './doc.js';
 
 /**
- * Walks a note document and collects `variable` nodes into a key -> string map.
- *
- * - When a key appears more than once, the first non-empty occurrence wins
- *   (an empty first occurrence is overwritten by a later non-empty one).
- * - Keys listed in `previousKeys` (e.g. Object.keys of the note's stored
- *   updated_note) that no longer appear in the document — the user deleted the
- *   node — are reported as '' so the pipeline's empty->default logic and
- *   analytics keep working. Never emits `__static_*` keys.
+ * A note document's `variable` nodes as a key -> string map. First non-empty
+ * occurrence of a key wins. Keys in `previousKeys` that the user deleted from
+ * the document are reported as '' rather than dropped.
  */
 export function extractValues(noteDoc, previousKeys = []) {
   const values = {};

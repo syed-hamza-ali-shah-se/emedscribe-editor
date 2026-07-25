@@ -93,17 +93,16 @@ await navigator.clipboard.write([new ClipboardItem({
 
 ```js
 const editor = createTemplateEditor({
-  content: template.content_json,   // null starts an empty template
+  content: template.template_content,   // null starts an empty template
   variables: () => knownVariableRows,   // [{ key, kind?, options?, default?, label? } | 'key']
 });
 // Bold toolbar button: editor.chain().focus().toggleBold().run()
-// Preview: POST /templates/preview { content_json } -> toClipboardHtml(note_document)
-// Save: PUT/POST { template_name, template_type, content_json: editor.getJSON() }
+// Save: PUT/POST { template_name, template_type, template_content: editor.getJSON() }
 ```
 
 Typing `{{` or `/` in the editor opens the variable suggestion (known keys +
 "new variable…"); clicking a chip opens the inspector (key, label, kind,
-options, default). Duplicating a template = POST the same `content_json`
+options, default). Duplicating a template = POST the same `template_content`
 verbatim — blockIds are preserved, which is what powers §2.7 cross-template
 block matching.
 
@@ -112,8 +111,7 @@ block matching.
 Building a document — instantiating a template with values, and the follow-up
 carry-forward merge — is **not** in this package. It runs server-side in
 `emedscribe-backend/src/service/note_document.py` at generation time, so every
-note is born with a `note_document` and clients just load it. Templates are
-previewed through `POST /templates/preview`.
+note is born with a `note_document` and clients just load it.
 
 The one rule that still exists on both sides is `formatVariableDisplay`
 (empty → default, "not in records" → default), because the variable picker

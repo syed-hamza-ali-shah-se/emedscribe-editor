@@ -1,4 +1,4 @@
-// §2.12 of the architecture doc: Copy & Save output.
+// Copy & Save output: the note as rich HTML and as plain text.
 
 import { blocksOf, inlineText } from './doc.js';
 import { formatVariableDisplay } from './values.js';

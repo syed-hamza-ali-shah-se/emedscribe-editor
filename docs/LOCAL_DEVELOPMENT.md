@@ -224,7 +224,7 @@ adds two one-time steps after pulling the branch:
 docker compose -f docker-compose.local.yaml up -d postgres
 python -m alembic upgrade head                       # adds templates.content_json,
                                                      # notes.note_document / template_snapshot /
-                                                     # regenerated_keys / prior_note_id
+                                                     # prior_note_id
 python -m scripts.backfill_template_json --dry-run   # report what would convert
 python -m scripts.backfill_template_json             # convert templates to TipTap JSON
 ```

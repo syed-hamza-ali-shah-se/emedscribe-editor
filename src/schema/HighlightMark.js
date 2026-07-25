@@ -1,5 +1,5 @@
 // Single-color highlight mark. Template authors flag important text; the
-// mark rides through instantiate/merge like bold does, and the clipboard
+// mark rides through document construction like bold does, and the clipboard
 // HTML serializer emits it as an inline background-color so it survives the
 // paste into Word / Google Docs / rich EMR fields.
 

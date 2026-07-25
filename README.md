@@ -33,9 +33,7 @@ src/
   core/               pure JSON — no TipTap/Vue imports; usable anywhere
     values.js         formatVariableDisplay / parseVariableValue / composeVariableValue
     doc.js            walk, inlineText, extractVariables and friends
-    instantiate.js    templateDoc ⊕ values → noteDoc            (§2.5)
     extract.js        noteDoc → flat values map                 (§2.6)
-    merge.js          mergeFollowup — template-centric 3-way merge (§2.7)
     serialize.js      toPlainText / toClipboardHtml             (§2.12)
   schema/
     VariableNode.js   inline `variable` node; node view dispatch by kind
@@ -58,7 +56,7 @@ Import surface:
 import {
   createNoteEditor, noteEditorExtensions,          // note editor
   createTemplateEditor, templateEditorExtensions,  // template editor
-  instantiate, extractValues, mergeFollowup,       // document lifecycle
+  extractValues,                                   // noteDoc → values
   toPlainText, toClipboardHtml,                    // clipboard
   formatVariableDisplay, parseVariableValue, composeVariableValue,
 } from '@emedscribe/editor';
@@ -71,17 +69,12 @@ workers, tests): `import { extractValues } from '@emedscribe/editor/core'`.
 ## Typical note flow (extension)
 
 ```js
-// open
-let docJson;
-if (note.note_document) {
-  docJson = note.note_document;
-} else if (note.note_type === 'FOLLOW_UP' && prior?.note_document && prior?.template_snapshot) {
-  docJson = mergeFollowup(prior.note_document, prior.template_snapshot,
-                          followupTemplate, note.updated_note, note.regenerated_keys);
-} else {
-  docJson = instantiate(note.template_snapshot ?? template.content_json, note.updated_note);
-}
-const editor = createNoteEditor({ content: docJson, phrases: () => store.dotPhrases });
+// open — the backend builds note_document at generation time, so there is
+// nothing to assemble client-side
+const editor = createNoteEditor({
+  content: note.note_document,
+  phrases: () => store.dotPhrases,
+});
 
 // save
 const noteDocument = editor.getJSON();
@@ -104,7 +97,7 @@ const editor = createTemplateEditor({
   variables: () => knownVariableRows,   // [{ key, kind?, options?, default?, label? } | 'key']
 });
 // Bold toolbar button: editor.chain().focus().toggleBold().run()
-// Preview: toClipboardHtml(instantiate(editor.getJSON(), sampleValues))
+// Preview: POST /templates/preview { content_json } -> toClipboardHtml(note_document)
 // Save: PUT/POST { template_name, template_type, content_json: editor.getJSON() }
 ```
 
@@ -114,18 +107,18 @@ options, default). Duplicating a template = POST the same `content_json`
 verbatim — blockIds are preserved, which is what powers §2.7 cross-template
 block matching.
 
-## Merge semantics (differs from an older doc revision)
+## Document construction lives in the backend
 
-`mergeFollowup` is **template-centric**: it walks the follow-up template's
-blocks in order — a block found in the prior doc is carried with the user's
-edits (regenerated keys refreshed), a block found only in the prior snapshot
-was deleted by the user and stays deleted, anything else is new and is
-instantiated fresh. Prior-doc blocks unknown to both templates are user
-additions and are re-inserted after the nearest surviving block. Prior-doc
-blocks that the follow-up template doesn't include (e.g. the INITIAL-only
-title line) are dropped — this is what prevents duplicated/mismatched title
-lines between initial and follow-up templates. Without a prior doc/snapshot
-(legacy or pasted-prior-note bootstraps) it falls back to plain instantiation.
+Building a document — instantiating a template with values, and the follow-up
+carry-forward merge — is **not** in this package. It runs server-side in
+`emedscribe-backend/src/service/note_document.py` at generation time, so every
+note is born with a `note_document` and clients just load it. Templates are
+previewed through `POST /templates/preview`.
+
+The one rule that still exists on both sides is `formatVariableDisplay`
+(empty → default, "not in records" → default), because the variable picker
+applies it live while a user works a dropdown. Its server-side twin is
+`_variable_text` in that module — change one, change the other.
 
 ## Development
 

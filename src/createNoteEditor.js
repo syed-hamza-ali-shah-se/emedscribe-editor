@@ -36,10 +36,10 @@ export function noteEditorExtensions({ phrases = () => [] } = {}) {
 }
 
 /**
- * Creates a note editor instance. `content` is a TipTap JSON document
- * (note_document or the result of instantiate/mergeFollowup); `phrases` is an
- * array or getter of dot-phrase rows. Any other TipTap Editor option
- * (onUpdate, editable, editorProps, ...) passes straight through.
+ * Creates a note editor instance. `content` is a TipTap JSON document (a note's
+ * note_document, built by the backend); `phrases` is an array or getter of
+ * dot-phrase rows. Any other TipTap Editor option (onUpdate, editable,
+ * editorProps, ...) passes straight through.
  */
 export function createNoteEditor({ content = null, phrases = () => [], ...editorOptions } = {}) {
   return new Editor({

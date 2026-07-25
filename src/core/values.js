@@ -1,26 +1,16 @@
-// Variable value helpers — pure string logic shared by the node views, the
-// instantiate/extract/merge functions, and the consuming apps.
-// Ported verbatim from the extension's noteEditorStore.js so behavior is
-// identical to the legacy renderer.
+// Variable value helpers — pure string logic for the node views.
 
 // Display rule for a variable value: empty -> default, and any literal
-// "not in records" phrase is replaced by the default.
+// "not in records" phrase is replaced by the default. The variable picker
+// applies this live as the user works a dropdown, which is why it stays here;
+// the same rule runs server-side in note_document.py's _variable_text when a
+// document is built. Change one, change the other.
 export function formatVariableDisplay(raw, defaultValue) {
   const value = raw || '';
   if (!value.trim()) return defaultValue || '';
   return value.toLowerCase().includes('not in records')
     ? value.replace(/not in records/ig, defaultValue || '')
     : value;
-}
-
-// Fill text for a variable node when a document is (re)built:
-// value -> default -> first dropdown option. The options fallback is what
-// makes dropdowns open with their first option preselected instead of empty.
-export function initialVariableFill(raw, attrs = {}) {
-  const display = formatVariableDisplay(raw, attrs.default);
-  if (display) return display;
-  const options = attrs.options || [];
-  return options.length ? options[0] : '';
 }
 
 // A multi-option variable's value is stored as a single ", "-joined string.

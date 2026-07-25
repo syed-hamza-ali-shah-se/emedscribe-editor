@@ -3,7 +3,6 @@
 
 export {
   formatVariableDisplay,
-  initialVariableFill,
   parseVariableValue,
   composeVariableValue,
 } from './values.js';
@@ -21,7 +20,8 @@ export {
   extractVariableKeys,
 } from './doc.js';
 
-export { instantiate } from './instantiate.js';
+// Document *construction* — instantiate and the follow-up carry-forward merge —
+// lives in the backend (emedscribe-backend/src/service/note_document.py). Notes
+// arrive built; templates are previewed through POST /templates/preview.
 export { extractValues } from './extract.js';
-export { mergeFollowup } from './merge.js';
 export { toPlainText, toClipboardHtml } from './serialize.js';

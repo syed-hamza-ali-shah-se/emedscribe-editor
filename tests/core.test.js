@@ -12,8 +12,6 @@ import {
   extractVariables,
   extractVariableKeys,
 } from '../src/core/doc.js';
-import { instantiate } from '../src/core/instantiate.js';
-import { mergeFollowup } from '../src/core/merge.js';
 import { extractValues } from '../src/core/extract.js';
 import { toPlainText, toClipboardHtml } from '../src/core/serialize.js';
 import { doc, p, t, b, br, v } from './helpers.js';
@@ -54,39 +52,6 @@ describe('doc helpers', () => {
     // untouched input, idempotent output
     expect(input.content[0].content[0].text).toBe('bold\nrun');
     expect(normalizeNewlines(out)).toEqual(out);
-  });
-
-  it('instantiate renders multi-line values as hardBreak runs', () => {
-    const template = doc(p('b1', v('vitals')));
-    const note = instantiate(template, { vitals: 'BP: 120\n- Temp: 98' });
-    expect(note.content[0].content[0].content).toEqual([
-      { type: 'text', text: 'BP: 120' },
-      { type: 'hardBreak' },
-      { type: 'text', text: '- Temp: 98' },
-    ]);
-    // round-trip: extraction sees the newline again
-    expect(inlineText(note.content[0].content[0])).toBe('BP: 120\n- Temp: 98');
-  });
-
-  it('dropdowns preselect their first option when value and default are empty', () => {
-    const template = doc(p('b1',
-      v('risk', { options: ['High', 'Moderate', '***'] }),
-      t(' / '),
-      v('resp', { options: ['Room air', 'O2 via NC'] }),
-      t(' / '),
-      v('allergies', { default: 'NKDA' }),
-    ));
-    const note = instantiate(template, { resp: 'O2 via NC' });
-    const [riskNode, , respNode, , allergiesNode] = note.content[0].content;
-    expect(inlineText(riskNode)).toBe('High');       // first option preselected
-    expect(inlineText(respNode)).toBe('O2 via NC');  // explicit value wins
-    expect(inlineText(allergiesNode)).toBe('NKDA');  // default wins over options fallback
-
-    // Follow-up refresh of a regenerated key behaves the same
-    const snapshot = clone(template);
-    const followup = clone(template);
-    const merged = mergeFollowup(note, snapshot, followup, {}, ['risk']);
-    expect(inlineText(merged.content[0].content[0])).toBe('High');
   });
 
   it('toClipboardHtml emits highlights as inline background-color', () => {
@@ -132,33 +97,29 @@ describe('values helpers', () => {
   });
 });
 
-describe('instantiate + extractValues', () => {
-  const template = doc(
-    p('b1', b('ALLERGIES: '), v('allergies', { default: 'NKDA' })),
-    p('b2', t('BM: '), v('bowel', { options: ['Normal BM', 'Diarrhea'], default: 'Normal BM' })),
-    p('b3', t('HPI: '), v('hpi'))
-  );
-
-  it('fills variables from values with default fallback', () => {
-    const note = instantiate(template, { hpi: 'Feels well.' });
-    const values = extractValues(note);
-    expect(values).toEqual({
-      allergies: 'NKDA',       // empty -> default
-      bowel: 'Normal BM',      // empty -> default
+// Documents arrive already built (backend note_document / POST /templates/preview),
+// so this covers reading values back out of one, not constructing it.
+describe('extractValues', () => {
+  it('reads variable values in document order', () => {
+    const note = doc(
+      p('b1', b('ALLERGIES: '), v('allergies', { default: 'NKDA' }, 'NKDA')),
+      p('b2', t('BM: '), v('bowel', { options: ['Normal BM', 'Diarrhea'] }, 'Normal BM')),
+      p('b3', t('HPI: '), v('hpi', {}, 'Feels well.'))
+    );
+    expect(extractValues(note)).toEqual({
+      allergies: 'NKDA',
+      bowel: 'Normal BM',
       hpi: 'Feels well.',
     });
   });
 
-  it('round-trips: extract(instantiate(t, v)) preserves provided values', () => {
-    const provided = { allergies: 'shellfish', bowel: 'Diarrhea, cramping', hpi: 'Tired.' };
-    expect(extractValues(instantiate(template, provided))).toEqual(provided);
-  });
-
-  it('preserves blockIds and assigns missing ones', () => {
-    const withMissing = doc(p(null, t('x')), p('keep', t('y')));
-    const note = instantiate(withMissing, {});
-    expect(note.content[0].attrs.blockId).toBeTruthy();
-    expect(note.content[1].attrs.blockId).toBe('keep');
+  it('reads multi-line values back through hardBreaks', () => {
+    const note = doc(p('b1', {
+      type: 'variable',
+      attrs: { key: 'vitals', kind: 'text', options: [], default: '', label: null },
+      content: [t('BP: 120'), br(), t('- Temp: 98')],
+    }));
+    expect(extractValues(note).vitals).toBe('BP: 120\n- Temp: 98');
   });
 
   it('first non-empty occurrence wins for duplicate keys', () => {

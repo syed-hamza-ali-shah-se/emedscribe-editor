@@ -5,6 +5,8 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { blankSection, missingSections, neighbourOf, placeFor, sectionAt, sectionsOf } from './sections.js';
 import { ADDED_BLOCKS } from './transactions.js';
+import { BLANK } from './values.js';
+import { newBlockId } from '../core/doc.js';
 
 /** The document position before the top-level block at `index`. */
 function positionOf(doc, index) {
@@ -61,12 +63,15 @@ function headingTools(editor, { canMoveUp, canMoveDown }, isActive) {
   };
 }
 
-/** Remove, move, add back and start sections. `template` is the document the note was made from. */
+/**
+ * Remove, move, add back and start sections. `template` is the document the note was made from. With `requests`, a new
+ * section starts with a field for the AI and a line to tell it what to write there.
+ */
 export const SectionControls = Extension.create({
   name: 'sectionControls',
 
   addOptions() {
-    return { template: null };
+    return { template: null, requests: false };
   },
 
   addStorage() {
@@ -127,12 +132,15 @@ export const SectionControls = Extension.create({
       /** An empty section after the one the cursor is in, or at the end. */
       newSection: () => ({ tr, state, dispatch }) => {
         if (dispatch) {
-          const { heading, paragraph } = state.schema.nodes;
+          const { heading, paragraph, variable } = state.schema.nodes;
           const index = tr.selection.$from.index(0);
           const after = sectionsOf(tr.doc.toJSON())
             .find(({ level, index: start, end }) => level === 2 && start <= index && index < end);
           const pos = after ? rangeOf(tr.doc, after).to : tr.doc.content.size;
-          closeHistory(tr).insert(pos, [heading.create({ level: 2 }), paragraph.create()]);
+          const field = this.options.requests
+            ? variable.create({ key: `own_${newBlockId().replace(/-/g, '').slice(0, 12)}`, kind: 'text', default: BLANK, request: '' })
+            : null;
+          closeHistory(tr).insert(pos, [heading.create({ level: 2 }), paragraph.create(null, field)]);
           tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView();
         }
         return true;

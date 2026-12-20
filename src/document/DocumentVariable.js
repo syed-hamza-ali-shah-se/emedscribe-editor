@@ -8,6 +8,9 @@ import FieldInputView from './FieldInputView.vue';
 import { BLANK } from './values.js';
 
 export const FIELD_KINDS = ['text', 'select', 'multiselect', 'checkbox', 'date'];
+/** What a follow-up does with a field. Not set: the server decides. */
+export const FOLLOWUP_RULES = ['update', 'keep', 'ask'];
+const FOLLOWUP_LABELS = { update: 'Update', keep: 'Keep', ask: 'Ask again' };
 const VIEWS = {
   select: VariablePickerView,
   multiselect: VariablePickerView,
@@ -51,9 +54,11 @@ export const DocumentVariable = VariableNode.extend({
       kinds: FIELD_KINDS.filter(kind => kind !== 'multiselect'),
       kindLabels: { select: 'Dropdown' },
       blank: BLANK,
+      followupRules: FOLLOWUP_LABELS,
     };
   },
 
+  // The three below default to undefined, which a saved document leaves out: a document without them saves as it was.
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -62,6 +67,14 @@ export const DocumentVariable = VariableNode.extend({
         parseHTML: el => parseSource(el.getAttribute('data-variable-source')),
         renderHTML: attrs => (attrs.source ? { 'data-variable-source': JSON.stringify(attrs.source) } : {}),
       },
+      followup: {
+        default: undefined,
+        parseHTML: el => (FOLLOWUP_RULES.includes(el.getAttribute('data-variable-followup')) ? el.getAttribute('data-variable-followup') : null),
+        renderHTML: attrs => (attrs.followup ? { 'data-variable-followup': attrs.followup } : {}),
+      },
+      // Never copied out: the last visit's answer of an Ask again field, and the doctor's request to the AI.
+      previous: { default: undefined, rendered: false, parseHTML: () => null },
+      request: { default: undefined, rendered: false, parseHTML: () => null },
     };
   },
 

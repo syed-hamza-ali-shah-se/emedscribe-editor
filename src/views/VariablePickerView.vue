@@ -23,6 +23,22 @@
     >
       <ul class="emeds-picker-options" role="listbox" aria-multiselectable="true" :aria-label="node.attrs.label || node.attrs.key">
         <li
+          v-if="previous"
+          class="emeds-picker-option emeds-picker-previous"
+          :class="{ 'is-selected': answer === previous }"
+          role="option"
+          :aria-selected="answer === previous"
+          tabindex="-1"
+          @click="takePrevious"
+          @keydown.enter.prevent="takePrevious"
+          @keydown.space.prevent="takePrevious"
+          @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
+        >
+          <span class="emeds-picker-check">{{ answer === previous ? '✓' : '' }}</span>
+          <span class="emeds-picker-label">{{ previous }}</span>
+          <span class="emeds-picker-tag">last visit</span>
+        </li>
+        <li
           v-for="opt in options"
           :key="opt"
           class="emeds-picker-option"
@@ -78,6 +94,11 @@ const isOpen = ref(false);
 const popoverStyle = reactive({ top: '0px', left: '0px', minWidth: '160px' });
 
 const options = computed(() => props.node.attrs.options || []);
+// The document editor's Ask again field: the last visit's answer, listed first.
+const previous = computed(() => {
+  const { previous: text } = props.node.attrs;
+  return typeof text === 'string' && text.trim() ? text : '';
+});
 
 // Checkbox + custom state is always derived from the node's current text
 // content, so the popover reflects saved values (reopened notes, follow-ups)
@@ -113,6 +134,11 @@ function toggleOption(opt) {
 
 function commitCustom() {
   commit(parsed.value.selected);
+}
+
+function takePrevious() {
+  props.editor.commands.takePrevious?.(props.getPos());
+  finish();
 }
 
 function done() {

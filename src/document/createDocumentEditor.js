@@ -18,10 +18,11 @@ import { DocumentBlockId } from './DocumentBlockId.js';
 import { DocumentClipboard } from './clipboard.js';
 import { SectionControls } from './SectionControls.js';
 import { DocumentTemplateVariable, DocumentVariable } from './DocumentVariable.js';
+import { FollowupFields } from './followup.js';
 import { BLANK } from './values.js';
 import { normalizeNewlines } from '../core/doc.js';
 
-export function documentExtensions({ mode = 'note', template = null, phrases = () => [], variables = () => [] } = {}) {
+export function documentExtensions({ mode = 'note', template = null, phrases = () => [], variables = () => [], requests = false } = {}) {
   const isTemplate = mode === 'template';
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, blockquote: false, codeBlock: false, code: false }),
@@ -43,20 +44,23 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
     isTemplate ? DocumentTemplateVariable : DocumentVariable,
     DocumentBlockId,
     DocumentClipboard,
-    SectionControls.configure({ template }),
-    ...(isTemplate ? [VariableInsert.configure({ variables, blank: BLANK })] : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases })]),
+    SectionControls.configure({ template, requests: !isTemplate && requests }),
+    ...(isTemplate
+      ? [VariableInsert.configure({ variables, blank: BLANK })]
+      : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases }), FollowupFields]),
   ];
 }
 
 /**
  * A Word-like editor. `mode` is 'note', where fields hold values, or 'template', where they are set up. `template` is
  * the document a note was made from: its sections can be added back once they are removed. Throws when the content has
- * parts this editor doesn't know: TipTap would open an empty document, and saving that would lose the note.
+ * parts this editor doesn't know: TipTap would open an empty document, and saving that would lose the note. With
+ * `requests`, a section the doctor starts in a note has a line to tell the AI what to write there.
  */
-export function createDocumentEditor({ content = null, mode, template, phrases, variables, ...editorOptions } = {}) {
+export function createDocumentEditor({ content = null, mode, template, phrases, variables, requests, ...editorOptions } = {}) {
   return new Editor({
     content: content?.content?.length === 0 ? null : normalizeNewlines(content), // the server's document without a template
-    extensions: documentExtensions({ mode, template, phrases, variables }),
+    extensions: documentExtensions({ mode, template, phrases, variables, requests }),
     enableContentCheck: true,
     ...editorOptions,
   });

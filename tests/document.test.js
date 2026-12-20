@@ -150,10 +150,17 @@ describe('document editor', () => {
     x: { parts: [{ text: 'Fell at home.', source: record }, { text: ' ' }, { text: 'Had surgery.', source: { id: 'r2', kind: 'file' } }] },
   }).doc;
 
-  it('keeps fields, instructions and sources through a round trip', () => {
-    const template = open(doc(p('b1', field('x', { instruction: 'Short.' }))), 'template');
-    expect(template.getJSON().content[0].content[0].attrs.instruction).toBe('Short.');
-    template.destroy();
+  it.each(['template', 'note'])('opens a %s whose field still has an instruction, and saves it without one', mode => {
+    const editor = open(doc(p('b1', field('x', { instruction: 'Short.' })), p('b2', field('y', { instruction: null }))), mode);
+    expect(editor.getJSON().content.map(block => block.content[0].attrs)).toEqual([
+      { key: 'x', kind: 'text', options: [], default: BLANK, label: null, source: null },
+      { key: 'y', kind: 'text', options: [], default: BLANK, label: null, source: null },
+    ]);
+    expect(editor.getHTML()).not.toContain('instruction');
+    editor.destroy();
+  });
+
+  it('keeps fields and sources through a round trip', () => {
     const note = open(filled());
     expect(sources(note)).toEqual(['r1', 'r2']);
     note.destroy();

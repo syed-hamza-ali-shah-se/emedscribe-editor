@@ -22,7 +22,7 @@
 
     <div class="body">
       <main class="desk">
-        <div v-if="editor" class="page emeds-document" @click.capture="showSource">
+        <div v-if="editor" class="page emeds-document">
           <EditorContent :editor="editor" />
         </div>
         <p v-else class="empty">No note yet. Press <b>Write note</b>.</p>
@@ -37,14 +37,14 @@
           <p v-if="rejected.length" class="warning">Left blank, the answer was not a listed choice: {{ rejected.join(', ') }}</p>
 
           <section v-if="source" class="source">
-            <button type="button" class="source-close" @click="source = null">Close</button>
+            <button type="button" class="source-close" @click="selectSource(editor, source.id)">Show in note</button>
             <h2>{{ source.title }}<span v-if="source.page">, page {{ source.page }}</span></h2>
             <p>{{ source.before }}<mark>{{ source.quote }}</mark>{{ source.after }}</p>
           </section>
-          <p v-else-if="note" class="hint">Click underlined text to see where it came from.</p>
+          <p v-else-if="note" class="hint">Put the cursor in underlined text to see where it came from.</p>
         </template>
         <template v-else>
-          <p class="hint">Click a field to change its label, choices or instruction. Add one with <b>+ Field</b> or by typing <b>/</b>.</p>
+          <p class="hint">Click a field to change its label or choices. Add one with <b>+ Field</b> or by typing <b>/</b>.</p>
         </template>
         <p class="hint">Demo: made-up patient, prewritten answers, no AI.</p>
       </aside>
@@ -56,7 +56,7 @@
 import { markRaw, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import {
-  DocumentToolbar, countBlanks, createDocumentEditor, goToBlank, toDocumentHtml, toDocumentText,
+  DocumentToolbar, countBlanks, createDocumentEditor, goToBlank, selectSource, toDocumentHtml, toDocumentText,
 } from '../src/document/index.js';
 import { extractVariables } from '../src/core/index.js';
 import { fillDocument } from './fill.js';
@@ -121,6 +121,7 @@ function openEditor() {
       saveTimer = setTimeout(save, 600);
     },
   }));
+  editor.value.on('source', showSource);
 }
 
 function show(next) {
@@ -160,10 +161,9 @@ function nextBlank() {
   goToBlank(editor.value);
 }
 
-function showSource(event) {
-  const id = event.target.closest?.('[data-source-id]')?.dataset.sourceId;
-  if (!id) return;
-  source.value = id === 'visit' ? { ...SOURCES.visit, quote: writtenFrom.value } : SOURCES[id];
+function showSource(at) {
+  const found = at && (at.id === 'visit' ? { ...SOURCES.visit, quote: writtenFrom.value } : SOURCES[at.id]);
+  source.value = found ? { ...found, id: at.id } : null;
 }
 
 async function copy(rich) {

@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { goToBlank as goToSlot } from '../plugins/tabNavigation.js';
-import { restoresDocument } from './transactions.js';
+import { FILL, restoresDocument } from './transactions.js';
 import { BLANK } from './values.js';
 
 /** Selects the next (or previous) blank field or `***`; false when there is none. */
@@ -75,6 +75,79 @@ function withoutPartialSources(slice, { state }) {
   return new Slice(tr.doc.content, slice.openStart, slice.openEnd);
 }
 
+const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
+
+/** The source of the statement or field the cursor is in, the innermost one; null when it has none. */
+export function sourceAt({ selection }) {
+  if (selection.node?.attrs.source) return selection.node.attrs.source;
+  const { $from } = selection;
+  const near = $from.textOffset ? [$from.parent.childAfter($from.parentOffset).node] : [$from.nodeBefore, $from.nodeAfter];
+  const mark = !selection.node && near.map(node => node && markOf(node)).find(Boolean);
+  if (mark) return { id: mark.attrs.id, kind: mark.attrs.kind };
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).attrs.source) return $from.node(depth).attrs.source;
+  }
+  return null;
+}
+
+/** Selects the first statement or field with source `id` and scrolls to it; false when the document has none. */
+export function selectSource(editor, id) {
+  const statement = statementsOf(editor.state.doc).find(({ source }) => source.id === id);
+  if (!statement) return false;
+  const { from, to, mark } = statement;
+  const field = mark ? null : editor.state.doc.nodeAt(from);
+  const chain = editor.chain().focus(null, { scrollIntoView: false });
+  if (field && field.content.size && !field.type.spec.atom && field.attrs.kind === 'text') chain.setTextSelection({ from: from + 1, to: to - 1 });
+  else if (field) chain.setNodeSelection(from);
+  else chain.setTextSelection({ from, to });
+  return chain.scrollIntoView().run();
+}
+
+/**
+ * Emits `source` with `{ id, kind }`, or null, when the cursor moves into or out of something with a source. A click on a
+ * dropdown, checkbox or date doesn't move the cursor, so it emits that field's source too.
+ */
+export const SourceFocus = Extension.create({
+  name: 'sourceFocus',
+
+  addProseMirrorPlugins() {
+    const { editor } = this;
+    let current = null;
+    let atCursor = null;
+    const emit = source => {
+      if (sameSource(source, current)) return;
+      current = source;
+      editor.emit('source', source);
+    };
+    return [
+      new Plugin({
+        key: new PluginKey('sourceFocus'),
+        view(view) {
+          const onClick = event => {
+            const dom = event.target.closest?.('[data-variable-key][contenteditable=false]');
+            if (!dom || !view.dom.contains(dom)) return;
+            const pos = view.posAtDOM(dom, 0);
+            const field = [pos - 1, pos].map(at => view.state.doc.nodeAt(at)).find(node => node?.type.name === 'variable');
+            if (field) emit(field.attrs.source || null);
+          };
+          view.dom.addEventListener('click', onClick, true);
+          return {
+            update({ state }, prev) {
+              const source = sourceAt(state);
+              // After a click on a field the cursor's source may be unchanged, yet it is the one to show again.
+              const moved = prev.doc === state.doc && !prev.selection.eq(state.selection);
+              if (sameSource(source, atCursor) && !moved) return;
+              atCursor = source;
+              emit(source);
+            },
+            destroy: () => view.dom.removeEventListener('click', onClick, true),
+          };
+        },
+      }),
+    ];
+  },
+});
+
 /** Once someone edits a statement its source no longer vouches for it, so the source comes off. */
 export const SourceGuard = Extension.create({
   name: 'sourceGuard',
@@ -95,7 +168,7 @@ export const SourceGuard = Extension.create({
           },
         },
         appendTransaction(transactions, oldState, newState) {
-          if (!transactions.some(tr => tr.docChanged) || transactions.some(restoresDocument)) return null;
+          if (!transactions.some(tr => tr.docChanged) || transactions.some(tr => restoresDocument(tr) || tr.getMeta(FILL))) return null;
           const { doc, tr } = newState;
           const now = (pos, bias) => transactions.reduce((mapped, { mapping }) => mapping.map(mapped, bias), pos);
 

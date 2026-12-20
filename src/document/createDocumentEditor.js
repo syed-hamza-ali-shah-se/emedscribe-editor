@@ -13,7 +13,7 @@ import { TabNavigation } from '../plugins/tabNavigation.js';
 import { DotPhrases } from '../plugins/dotPhrases.js';
 import { VariableInsert } from '../plugins/variableInsert.js';
 import { DocumentHighlight, FontSize, SourceMark } from './marks.js';
-import { BlankHighlight, SourceGuard } from './plugins.js';
+import { BlankHighlight, SourceFocus, SourceGuard } from './plugins.js';
 import { DocumentBlockId } from './DocumentBlockId.js';
 import { DocumentClipboard } from './clipboard.js';
 import { SectionControls } from './SectionControls.js';
@@ -38,6 +38,7 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
     TableCell,
     SourceMark,
     SourceGuard,
+    SourceFocus,
     BlankHighlight,
     isTemplate ? DocumentTemplateVariable : DocumentVariable,
     DocumentBlockId,

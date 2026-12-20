@@ -58,7 +58,6 @@ function variableNodeFor(item, blank) {
       options: item.options || [],
       default: item.default || blank,
       label: item.label || null,
-      ...(item.instruction ? { instruction: item.instruction } : {}),
     },
     content: [],
   };

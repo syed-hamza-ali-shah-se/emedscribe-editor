@@ -160,6 +160,27 @@ const editor = createDocumentEditor({
   section, Alt+F10 to the toolbar.
 - **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a
   `source` mark: `{ id, kind }`. Editing the text removes it, and a copy keeps it only when it is the whole statement.
+  - `editor.on('source', source => …)`: `{ id, kind }` when the cursor moves into a statement or field with a source
+    (by mouse or keyboard; a click on a dropdown, checkbox or date counts too), `null` when it moves out. Emitted only
+    on a change. A statement's source wins over its field's.
+  - `sourceAt(editor.state)`: the same, read when needed.
+  - `selectSource(editor, id)`: focuses the editor, selects the first statement or field with that source and scrolls
+    to it. `false` when the note has no such id, as for a source pasted from another note. Call it from a button, so
+    it works with the keyboard.
+- **Filling while the doctor works:** `fillFields(editor, { [key]: { value, source } })`, or for a text field
+  `{ parts: [{ text, source }] }` when its statements have different sources. Fields are found by key, as the server
+  writes them: fields have no id of their own, and every field with that key is filled. One call is one Undo step,
+  and the sources it writes stay on. Only a blank field (empty or `***`) is filled: text in it, the doctor's or an earlier
+  fill's, is never replaced, so it is safe to call again with every answer so far. Nor is a field the doctor is in: the
+  cursor is in or right after it, it is selected, or its menu is open. Nothing is filled in a template or in an editor
+  that can't be edited (`setEditable(false)`, as for a tab that lost the note). A field the doctor or Undo emptied is
+  blank again, so send each answer once. No value (`''`, `null`, `[]`) leaves the field as it is. A dropdown takes a
+  choice or a list of strings or numbers: the template's choices in its order, then any other text, joined by `, `; its
+  source is always the field's, never a mark (a mark closes the menu). A checkbox takes `true` or `false`, a date a real
+  `MM/DD/YYYY`. Returns each key in one list: `filled` (at least one of its fields was), `rejected` (a blank field can't
+  hold the value; it stays blank) or `kept` (its fields have text, the doctor is in them, or nothing can be filled).
+- **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
+  the document is opened, and the next save leaves it out.
 
 Try it with a made-up patient: `npm run demo`, http://localhost:5180.
 

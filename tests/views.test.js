@@ -99,6 +99,10 @@ describe.each(pickers)('a dropdown in %s', (_name, create) => {
 
   it('leaves the focus and the selection alone when used by mouse', async () => {
     const { editor, other, options } = await openList('select', 1);
+    // Vue skips a listener attached in the millisecond its event started (e._vts <= invoker.attached), and the list's
+    // @click.stop was attached as it opened: a click in that same millisecond reached the document and closed it.
+    const opened = Date.now();
+    while (Date.now() === opened);
     const { selection } = editor.state;
     click(options[0], 1);
     await nextTick();
@@ -223,6 +227,16 @@ it('Tab selects *** in a text field of the old note editor, and skips a filled o
   expect(editor.state.doc.textBetween(from, to)).toBe('***');
   expect(editor.state.selection.$from.parent.attrs.key).toBe('***');
   editor.destroy();
+});
+
+it('the settings of a field in the document editor have no box for an instruction', async () => {
+  const { editor } = await open(chips[1][1], { ...field('text'), attrs: { ...field('text').attrs, instruction: 'Short.' } });
+  click(trigger(editor), 1);
+  await nextTick();
+  expect(popup().querySelector('textarea')).toBeNull();
+  expect(popup().textContent).not.toContain('Instruction');
+  popup().querySelector('.emeds-picker-done').click();
+  expect(editor.getJSON().content[0].content[1].attrs).not.toHaveProperty('instruction');
 });
 
 describe.each(chips)('the settings of a field in %s', (_name, create) => {

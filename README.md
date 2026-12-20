@@ -181,6 +181,20 @@ const editor = createDocumentEditor({
   hold the value; it stays blank) or `kept` (its fields have text, the doctor is in them, or nothing can be filled).
 - **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
   the document is opened, and the next save leaves it out.
+- **Follow-ups:** three field attributes, each left out of a saved document until it has a value, so a document without
+  them saves byte for byte as it was opened.
+  - `followup`: `'update'`, `'keep'` or `'ask'` (`FOLLOWUP_RULES`), set in a template's field settings ("In a follow-up").
+    Not set (left out): the server decides. Not shown in a note.
+  - `previous`: the last visit's answer of an Ask again field, written by the server; the field itself is blank. A
+    dropdown lists it first, marked "last visit"; beside a blank text, date or checkbox field it shows as a button, and
+    Alt+Enter takes it, only into a blank field and only when the field can hold it (`***` is no answer). Taken, it is the doctor's answer: source `{ id: null, kind: 'doctor' }`.
+  - `request`: the doctor's request to the AI for one field in a section of their own. With
+    `createDocumentEditor({ requests: true })`, `newSection` in a note puts a blank text field (key `own_<12 hex>`,
+    `request: ''`) under the heading, with the line "Tell the AI what to write here" above it; Alt+Enter in the field
+    goes to the line, Enter or Escape back; each key is saved at once, and one edit of the line is one Undo step. Without `requests` the line isn't shown and a stored `request` is kept as it is. It is not the template's `instruction` that was removed: that was a second
+    place for the template's rules, this is one doctor's words in one note.
+  - `previous` and `request` are never copied out (`toDocumentHtml`, `toDocumentText`, Ctrl+C), so a field cut and pasted
+    loses them. A value or statement with source kind `last_visit` is grey and italic, named "From last visit".
 
 Try it with a made-up patient: `npm run demo`, http://localhost:5180.
 

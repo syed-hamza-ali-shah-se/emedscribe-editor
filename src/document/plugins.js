@@ -75,6 +75,10 @@ function withoutPartialSources(slice, { state }) {
   return new Slice(tr.doc.content, slice.openStart, slice.openEnd);
 }
 
+// A value carried from the last note, not today's.
+const LAST_VISIT = 'last_visit';
+const LAST_VISIT_NAME = { title: 'From last visit', 'aria-description': 'From last visit' };
+
 const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
 
 /** The source of the statement or field the cursor is in, the innermost one; null when it has none. */
@@ -159,11 +163,16 @@ export const SourceGuard = Extension.create({
         props: {
           transformCopied: withoutPartialSources,
           decorations({ doc }) {
-            const decorations = statementsOf(doc)
-              .filter(({ mark }) => !mark)
-              .map(({ from, to, source }) => Decoration.node(from, to, {
-                class: 'emeds-source', 'data-source-id': source.id, 'data-source-kind': source.kind,
-              }));
+            const decorations = statementsOf(doc).flatMap(({ from, to, source, mark }) => {
+              const lastVisit = source.kind === LAST_VISIT;
+              if (mark) return lastVisit ? [Decoration.inline(from, to, { class: 'emeds-last-visit', ...LAST_VISIT_NAME })] : [];
+              return [Decoration.node(from, to, {
+                class: lastVisit ? 'emeds-source emeds-last-visit' : 'emeds-source',
+                'data-source-id': source.id,
+                'data-source-kind': source.kind,
+                ...(lastVisit ? LAST_VISIT_NAME : {}),
+              })];
+            });
             return DecorationSet.create(doc, decorations);
           },
         },

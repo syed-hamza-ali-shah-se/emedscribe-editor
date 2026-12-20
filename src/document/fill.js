@@ -28,7 +28,8 @@ function textFor({ kind, options }, value) {
   return typeof value === 'string' ? value.trim() && lines(value) : null;
 }
 
-function contentFor(schema, node, answer) {
+/** A field's new content for `answer` (see fillFields), or null when the field can't hold it. */
+export function contentFor(schema, node, answer) {
   const piece = (marks = []) => ({ type, text }) => (type === 'hardBreak' ? schema.nodes.hardBreak.create() : schema.text(text, marks));
   if (answer.parts) {
     if (node.attrs.kind !== 'text' || !Array.isArray(answer.parts)) return null;

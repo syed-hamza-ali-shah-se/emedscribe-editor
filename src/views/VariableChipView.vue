@@ -66,6 +66,14 @@
         <input v-model="draft.default" :disabled="readOnly" type="text" class="emeds-inspector-input" placeholder="Used when the value is empty" />
       </div>
 
+      <div v-if="followupRules" class="emeds-inspector-row">
+        <label class="emeds-inspector-label">In a follow-up</label>
+        <select v-model="draft.followup" :disabled="readOnly" class="emeds-inspector-input" aria-label="In a follow-up">
+          <option value="">Not set</option>
+          <option v-for="(label, rule) in followupRules" :key="rule" :value="rule">{{ label }}</option>
+        </select>
+      </div>
+
       <div class="emeds-inspector-actions">
         <button v-if="!readOnly" type="button" class="emeds-inspector-remove" @click="removeVariable">Remove variable</button>
         <span class="emeds-inspector-spacer"></span>
@@ -96,6 +104,9 @@ const KIND_LABELS = {
 const props = defineProps(nodeViewProps);
 
 const labels = { ...KIND_LABELS, ...props.extension.options?.kindLabels };
+// Only the document editor's fields have a follow-up rule.
+const followupRules = props.extension.options?.followupRules || null;
+const ruleOf = attrs => (followupRules && Object.hasOwn(followupRules, attrs.followup) ? attrs.followup : '');
 const offeredKinds = props.extension.options?.kinds || ['text', 'select', 'multiselect'];
 // A kind no longer offered still shows on the field that has it.
 const kinds = computed(() => (offeredKinds.includes(props.node.attrs.kind) ? offeredKinds : [...offeredKinds, props.node.attrs.kind]));
@@ -116,7 +127,7 @@ const kindBadge = computed(() => {
   return '';
 });
 
-const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '' });
+const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '', followup: '' });
 const optionDraft = ref('');
 const hasOptions = computed(() => draft.kind === 'select' || draft.kind === 'multiselect');
 
@@ -149,6 +160,8 @@ function commit() {
     options: hasOptions.value ? [...draft.options] : [],
     default: draft.default.trim() || blank || '',
     label: draft.label.trim() || null,
+    // Not set leaves the attribute out, unless the field had a value no choice shows.
+    ...(followupRules ? { followup: draft.followup || (ruleOf(attrs) ? undefined : attrs.followup) } : {}),
   });
 }
 
@@ -173,6 +186,7 @@ function open() {
   draft.kind = attrs.kind || 'text';
   draft.options = [...(attrs.options || [])];
   draft.default = attrs.default || '';
+  draft.followup = ruleOf(attrs);
   optionDraft.value = '';
 
   const el = chip.value?.$el || chip.value;

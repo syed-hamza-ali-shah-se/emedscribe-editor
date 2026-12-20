@@ -67,6 +67,7 @@ import {
   parseVariableValue,
   composeVariableValue,
 } from '../core/values.js';
+import { focusAfterVariable } from './focusAfterVariable.js';
 import { writeVariableValue } from './writeVariableValue.js';
 
 const props = defineProps(nodeViewProps);
@@ -108,7 +109,7 @@ function toggleOption(opt) {
   if (isSingle.value) {
     customDraft.value = '';
     commit(selectedSet.value.has(opt) ? [] : [opt]);
-    hide();
+    finish();
     return;
   }
   const next = selectedSet.value.has(opt)
@@ -123,15 +124,15 @@ function commitCustom() {
 
 function done() {
   commitCustom();
-  hide();
+  finish();
 }
 
-// Opened by keyboard, the list takes the focus and gives it back to the editor.
+// Opened by keyboard, the list takes the focus and gives it back once the user is done with it.
 let byKeyboard = false;
 
-function hide() {
+function finish() {
   isOpen.value = false;
-  if (byKeyboard) props.editor.view.focus();
+  if (byKeyboard) focusAfterVariable(props.editor, props.getPos);
 }
 
 function open() {
@@ -159,7 +160,7 @@ function close() {
   // Commit the draft on every close path (outside click, Escape, scroll,
   // resize) so typed custom text is never lost.
   commitCustom();
-  hide();
+  isOpen.value = false;
 }
 
 function toggle(event) {
@@ -177,7 +178,7 @@ function onDocumentClick() {
 }
 
 function onDocumentKeydown(e) {
-  if (e.key === 'Escape' && isOpen.value) close();
+  if (e.key === 'Escape' && isOpen.value) done();
 }
 
 function onDocumentScroll(e) {

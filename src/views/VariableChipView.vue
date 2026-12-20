@@ -88,6 +88,7 @@
 import { ref, computed, nextTick, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { sanitizeVariableKey } from '../plugins/variableInsert.js';
+import { focusAfterVariable } from './focusAfterVariable.js';
 
 const KIND_LABELS = {
   text: 'Text (typed in place)',
@@ -157,9 +158,13 @@ function removeVariable() {
   props.deleteNode();
 }
 
+// Opened by keyboard, the settings take the focus and give it back once the user is done with them.
+let byKeyboard = false;
+
 function done() {
   commit();
   isOpen.value = false;
+  if (byKeyboard) focusAfterVariable(props.editor, props.getPos);
 }
 
 function open() {
@@ -199,8 +204,8 @@ function toggle(event) {
     return;
   }
   open();
-  // opened by keyboard
-  if (event.detail === 0) nextTick(() => popover.value?.querySelector('input')?.focus());
+  byKeyboard = event.detail === 0;
+  if (byKeyboard) nextTick(() => popover.value?.querySelector('input')?.focus());
 }
 
 function onDocumentClick() {
@@ -208,7 +213,7 @@ function onDocumentClick() {
 }
 
 function onDocumentKeydown(e) {
-  if (e.key === 'Escape' && isOpen.value) close();
+  if (e.key === 'Escape' && isOpen.value) done();
 }
 
 function onDocumentScroll(e) {

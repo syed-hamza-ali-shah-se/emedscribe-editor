@@ -1,5 +1,5 @@
 import { Fragment } from '@tiptap/pm/model';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import { VariableNode } from '../schema/VariableNode.js';
 import VariableChipView from '../views/VariableChipView.vue';
@@ -29,6 +29,15 @@ function openSelected({ state, view }) {
   if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'variable') return false;
   if (!view.editable || (selection.node.attrs.kind === 'text' && !selection.node.type.spec.atom)) return false;
   view.nodeDOM(selection.from)?.click();
+  return true;
+}
+
+/** A checkbox stays selected, so Space can change it again. What is typed next goes after it, not over it. */
+function typeAfterCheckbox(view, _from, _to, text) {
+  const { node, to } = view.state.selection;
+  if (node?.attrs.kind !== 'checkbox' || node.type.spec.atom) return false;
+  const tr = view.state.tr.insertText(text, to);
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, to + text.length)));
   return true;
 }
 
@@ -68,6 +77,13 @@ export const DocumentVariable = VariableNode.extend({
       Enter: props => openSelected(props.editor) || parent.Enter(props),
       Space: ({ editor }) => openSelected(editor),
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      ...this.parent(),
+      new Plugin({ key: new PluginKey('typeAfterCheckbox'), props: { handleTextInput: typeAfterCheckbox } }),
+    ];
   },
 
   addNodeView() {

@@ -27,6 +27,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
+import { focusAfterVariable } from '../views/focusAfterVariable.js';
 import { writeVariableValue } from '../views/writeVariableValue.js';
 import { BLANK, CHECKED, UNCHECKED } from './values.js';
 
@@ -53,5 +54,6 @@ function activate() {
 function onDate(event) {
   const [year, month, day] = event.target.value.split('-');
   write(day ? `${month}/${day}/${year}` : '');
+  focusAfterVariable(props.editor, props.getPos);
 }
 </script>

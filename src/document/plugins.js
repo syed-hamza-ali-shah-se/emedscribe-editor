@@ -1,7 +1,10 @@
 import { Extension } from '@tiptap/core';
+import { Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { goToBlank as goToSlot } from '../plugins/tabNavigation.js';
+import { restoresDocument } from './transactions.js';
 import { BLANK } from './values.js';
 
 /** Selects the next (or previous) blank field or `***`; false when there is none. */
@@ -33,26 +36,43 @@ export const BlankHighlight = Extension.create({
 });
 
 const markOf = node => node.marks.find(mark => mark.type.name === 'source');
-const sourceOf = node => node.attrs.source || markOf(node)?.attrs;
+// The size too: an empty field in between has no text.
+const contentOf = (doc, { from, to }) => `${to - from} ${doc.textBetween(from, to, '\n', '\n')}`;
 
-/** A statement can be several text nodes: part of it bold, or on two lines. */
-function statementRange(parent, index, pos, mark) {
-  const isSame = node => node.marks.some(other => other.eq(mark));
-  let from = pos;
-  let to = pos + parent.child(index).nodeSize;
-  for (let i = index - 1, at = pos; i >= 0; i -= 1) {
-    const node = parent.child(i);
-    at -= node.nodeSize;
-    if (isSame(node)) from = at;
-    else if (node.type.name !== 'hardBreak') break;
-  }
-  for (let i = index + 1, at = to; i < parent.childCount; i += 1) {
-    const node = parent.child(i);
-    at += node.nodeSize;
-    if (isSame(node)) to = at;
-    else if (node.type.name !== 'hardBreak') break;
-  }
-  return { from, to };
+/** Everything that has a source: fields, and statements, which can be several text nodes (part of it bold, two lines). */
+function statementsOf(doc) {
+  const statements = [];
+  doc.descendants((parent, pos) => {
+    if (parent.attrs.source) statements.push({ from: pos, to: pos + parent.nodeSize, source: parent.attrs.source });
+    if (!parent.inlineContent) return;
+    let current = null;
+    parent.forEach((node, offset) => {
+      const mark = markOf(node);
+      const from = pos + 1 + offset;
+      const to = from + node.nodeSize;
+      if (mark && current?.mark.eq(mark)) current.to = to;
+      else if (mark) statements.push(current = { from, to, mark, source: mark.attrs });
+      else if (node.type.name !== 'hardBreak') current = null;
+    });
+  });
+  return statements;
+}
+
+function removeSource(tr, { from, to, mark, source }) {
+  if (mark) tr.removeMark(from, to, mark);
+  else if (tr.doc.nodeAt(from)?.attrs.source?.id === source.id) tr.setNodeAttribute(from, 'source', null);
+}
+
+/** What is copied or dragged, without the sources of statements that are only partly in it. */
+function withoutPartialSources(slice, { state }) {
+  const keyIn = doc => statement => JSON.stringify([!!statement.mark, statement.source, contentOf(doc, statement)]);
+  const whole = new Set(statementsOf(state.doc).map(keyIn(state.doc)));
+  const copied = state.schema.topNodeType.create(null, slice.content);
+  const tr = new Transform(copied);
+  statementsOf(copied)
+    .filter(statement => !whole.has(keyIn(copied)(statement)))
+    .forEach(statement => removeSource(tr, statement));
+  return new Slice(tr.doc.content, slice.openStart, slice.openEnd);
 }
 
 /** Once someone edits a statement its source no longer vouches for it, so the source comes off. */
@@ -64,50 +84,26 @@ export const SourceGuard = Extension.create({
       new Plugin({
         key: new PluginKey('sourceGuard'),
         props: {
+          transformCopied: withoutPartialSources,
           decorations({ doc }) {
-            const decorations = [];
-            doc.descendants((node, pos) => {
-              const { source } = node.attrs;
-              if (!source) return;
-              decorations.push(Decoration.node(pos, pos + node.nodeSize, {
+            const decorations = statementsOf(doc)
+              .filter(({ mark }) => !mark)
+              .map(({ from, to, source }) => Decoration.node(from, to, {
                 class: 'emeds-source', 'data-source-id': source.id, 'data-source-kind': source.kind,
               }));
-            });
             return DecorationSet.create(doc, decorations);
           },
         },
-        appendTransaction(transactions, _oldState, newState) {
-          if (transactions.some(tr => tr.getMeta('history$'))) return null;
-          const { tr } = newState;
+        appendTransaction(transactions, oldState, newState) {
+          if (!transactions.some(tr => tr.docChanged) || transactions.some(restoresDocument)) return null;
+          const { doc, tr } = newState;
+          const now = (pos, bias) => transactions.reduce((mapped, { mapping }) => mapping.map(mapped, bias), pos);
 
-          transactions.forEach((transaction, n) => {
-            const toNow = (pos, step, bias) => transactions.slice(n + 1).reduce(
-              (mapped, later) => later.mapping.map(mapped, bias),
-              transaction.mapping.slice(step + 1).map(pos, bias),
-            );
-            transaction.mapping.maps.forEach((map, step) => {
-              map.forEach((oldStart, oldEnd, newStart, newEnd) => {
-                const edited = new Set();
-                transaction.docs[step].nodesBetween(oldStart, oldEnd, node => {
-                  const source = sourceOf(node);
-                  if (source) edited.add(source.id);
-                });
-                if (!edited.size) return;
-                const from = Math.max(0, toNow(newStart, step, -1) - 1);
-                const to = Math.min(newState.doc.content.size, toNow(newEnd, step, 1) + 1);
-                newState.doc.nodesBetween(from, to, (node, pos, parent, index) => {
-                  const source = sourceOf(node);
-                  if (!source || !edited.has(source.id)) return;
-                  if (node.attrs.source) {
-                    tr.setNodeAttribute(pos, 'source', null);
-                    return;
-                  }
-                  const mark = markOf(node);
-                  const statement = statementRange(parent, index, pos, mark);
-                  tr.removeMark(statement.from, statement.to, mark.type);
-                });
-              });
-            });
+          statementsOf(oldState.doc).forEach(old => {
+            const statement = { ...old, from: now(old.from, 1), to: now(old.to, -1) };
+            // Deleted, or moved: then it took its source along.
+            if (statement.from >= statement.to) return;
+            if (contentOf(doc, statement) !== contentOf(oldState.doc, old)) removeSource(tr, statement);
           });
           return tr.docChanged ? tr : null;
         },

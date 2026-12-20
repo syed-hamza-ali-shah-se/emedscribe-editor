@@ -129,6 +129,125 @@ describe('document editor', () => {
     editor.destroy();
   });
 
+  describe('a statement of several parts', () => {
+    const source = { type: 'source', attrs: record };
+    const note = () => open(doc(
+      p('b1', { ...field('x'), content: [
+        { ...t('No '), marks: [source] }, { ...b('acute'), marks: [{ type: 'bold' }, source] }, { ...t(' fracture'), marks: [source] },
+        br(), { ...t('seen.'), marks: [source] }, t(' Stable.'),
+      ] }),
+      p('b2', { ...field('y', { source: record }), content: [t('Penicillin (rash)')] }),
+      p('b3', t('End ')),
+    ));
+    const at = (editor, text) => caretAfter(editor, text) - text.length;
+    const type = (editor, pos, text) => { editor.commands.setTextSelection(pos); editor.view.dispatch(editor.state.tr.insertText(text)); };
+    const copy = (editor, from, to) => {
+      editor.commands.setTextSelection({ from, to });
+      return editor.view.serializeForClipboard(editor.state.selection.content());
+    };
+    const fieldSources = editor => {
+      const ids = [];
+      editor.state.doc.descendants(node => { if (node.type.name === 'variable') ids.push(node.attrs.source?.id); });
+      return ids;
+    };
+    const WHOLE = ['r1', 'r1', 'r1', 'r1'];
+
+    it.each([
+      ['typing where bold starts', editor => type(editor, at(editor, 'acute'), 'x')],
+      ['typing where bold ends', editor => type(editor, at(editor, ' fracture'), 'x')],
+      ['deleting its first line', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'No '), at(editor, 'seen.')))],
+      ['deleting its last line', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'seen.') - 1, at(editor, 'seen.') + 5))],
+      ['joining its lines', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'seen.') - 1, at(editor, 'seen.')))],
+      ['pasting a blank field into it', editor => { editor.commands.setContent(doc(p('b1', { ...t('No fracture'), marks: [source] }))); editor.view.dispatch(editor.state.tr.insert(4, editor.schema.nodes.variable.create({ key: 'z' }))); }],
+      ['typing over all of it', editor => { editor.commands.setTextSelection({ from: at(editor, 'No '), to: at(editor, ' Stable') }); editor.view.dispatch(editor.state.tr.insertText('x')); }],
+    ])('loses its source after %s', (_name, edit) => {
+      const editor = note();
+      edit(editor);
+      expect(sources(editor)).toEqual([]);
+      editor.destroy();
+    });
+
+    it.each([
+      ['typing after it', editor => type(editor, at(editor, ' Stable'), 'x')],
+      ['typing before it', editor => type(editor, at(editor, 'No '), 'x')],
+      ['splitting another line', editor => editor.chain().setTextSelection(at(editor, 'End ') + 1).splitBlock().run()],
+      ['making its line a list', editor => editor.chain().setTextSelection(at(editor, 'acute')).toggleBulletList().run()],
+    ])('keeps it after %s', (_name, edit) => {
+      const editor = note();
+      edit(editor);
+      expect(sources(editor)).toEqual(WHOLE);
+      editor.destroy();
+    });
+
+    it.each([['fracture', []], ['acute fracture\nseen.', []], ['No acute fracture\nseen.', WHOLE]])(
+      'is copied with its source only as a whole: %j', (text, expected) => {
+        const editor = note();
+        const start = editor.state.doc.textBetween(0, editor.state.doc.content.size, '', '\n').indexOf(text) + 2;
+        const { dom, text: copied } = copy(editor, start, start + text.length);
+        expect(copied).toBe(text);
+        editor.commands.setTextSelection(caretAfter(editor, 'End '));
+        editor.view.pasteHTML(dom.innerHTML, new Event('paste'));
+        expect(sources(editor)).toEqual([...WHOLE, ...expected]);
+        editor.destroy();
+      },
+    );
+
+    it.each([['fracture', []], ['No acute fracture\nseen.', WHOLE]])('is dragged with its source only as a whole: %j', (text, expected) => {
+      const editor = note();
+      const from = editor.state.doc.textBetween(0, editor.state.doc.content.size, '', '\n').indexOf(text) + 2;
+      const { slice } = copy(editor, from, from + text.length);
+      const end = caretAfter(editor, 'End ');
+      const tr = editor.state.tr.deleteSelection();
+      editor.view.dispatch(tr.replaceRange(tr.mapping.map(end), tr.mapping.map(end), slice));
+      expect(sources(editor)).toEqual(expected);
+      expect(editor.state.doc.lastChild.textContent).toContain(text.slice(-4));
+      editor.destroy();
+    });
+
+    it('keeps it when cut and pasted as a whole', () => {
+      const editor = note();
+      const { dom } = copy(editor, at(editor, 'No '), at(editor, ' Stable'));
+      editor.commands.deleteSelection();
+      expect(sources(editor)).toEqual([]);
+      editor.commands.setTextSelection(caretAfter(editor, 'End '));
+      editor.view.pasteHTML(dom.innerHTML, new Event('paste'));
+      expect(sources(editor)).toEqual(WHOLE);
+      editor.destroy();
+    });
+
+    it('works the same for a field with one source', () => {
+      const editor = note();
+      const start = at(editor, 'Penicillin');
+      const paste = (from, to) => {
+        const { dom } = copy(editor, from, to);
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+        editor.view.pasteHTML(dom.innerHTML, new Event('paste'));
+      };
+      paste(start - 1, start + 18);
+      expect(fieldSources(editor)).toEqual([undefined, 'r1', 'r1']);
+      paste(start - 1, start + 10);
+      expect(fieldSources(editor).slice(0, 3)).toEqual([undefined, 'r1', 'r1']);
+      expect(fieldSources(editor)[3]).toBeUndefined();
+      editor.commands.setNodeSelection(start - 1);
+      editor.view.dispatch(editor.state.tr.insertText('x'));
+      expect(fieldSources(editor).slice(0, 2)).toEqual([undefined, 'r1']);
+      editor.destroy();
+    });
+  });
+
+  it.each([[{}], [{ preserveWhitespace: 'full' }]])('keeps the sources of what setContent loads %j', options => {
+    const editor = open(filled());
+    const other = fillDocument(doc(p('b1', field('x')), p('b2', field('y'))), {
+      x: { parts: [{ text: 'Walks with help.', source: record }] }, y: { value: 'one', source: record },
+    }).doc;
+    editor.commands.setContent(other, true, options);
+    expect(sources(editor)).toEqual(['r1']);
+    expect(editor.getJSON().content[1].content[0].attrs.source).toEqual(record);
+    editor.commands.insertContentAt(4, 'x');
+    expect(sources(editor)).toEqual([]);
+    editor.destroy();
+  });
+
   it('drops a field\'s source when its value changes, and only that field\'s', () => {
     const editor = open(fillDocument(doc(p('b1', field('x'), t(' and '), field('y'))), {
       x: { value: 'one', source: record }, y: { value: 'two', source: record },

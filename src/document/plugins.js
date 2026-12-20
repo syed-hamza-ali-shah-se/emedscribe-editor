@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { goToBlank as goToSlot } from '../plugins/tabNavigation.js';
-import { restoresDocument } from './transactions.js';
+import { FILL, restoresDocument } from './transactions.js';
 import { BLANK } from './values.js';
 
 /** Selects the next (or previous) blank field or `***`; false when there is none. */
@@ -166,7 +166,7 @@ export const SourceGuard = Extension.create({
           },
         },
         appendTransaction(transactions, oldState, newState) {
-          if (!transactions.some(tr => tr.docChanged) || transactions.some(restoresDocument)) return null;
+          if (!transactions.some(tr => tr.docChanged) || transactions.some(tr => restoresDocument(tr) || tr.getMeta(FILL))) return null;
           const { doc, tr } = newState;
           const now = (pos, bias) => transactions.reduce((mapped, { mapping }) => mapping.map(mapped, bias), pos);
 

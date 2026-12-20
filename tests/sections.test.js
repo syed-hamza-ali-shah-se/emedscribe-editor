@@ -69,6 +69,15 @@ describe('missingSections', () => {
     expect(missingIds(listed)).toEqual([]);
   });
 
+  it.each([['without text', undefined], ['with only spaces', [t('  ')]]])('lists a section of which only lines %s are left', (_name, content) => {
+    const emptied = { type: 'heading', attrs: { level: 2, blockId: 'course' }, content };
+    expect(missingIds(doc(...without(...COURSE).content, emptied, { ...p('course1'), content }))).toEqual(['course']);
+  });
+
+  it('does not list a section while one of its fields is left, also a blank one', () => {
+    expect(missingIds(doc(...without(...COURSE).content, p('course1', v('x'))))).toEqual([]);
+  });
+
   it('ignores a template without ids', () => {
     const bare = doc({ type: 'heading', attrs: { level: 2 }, content: [t('A')] });
     expect(missingSections(doc(p('x')), bare)).toEqual([]);

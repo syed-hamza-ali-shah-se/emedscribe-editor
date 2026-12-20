@@ -7,6 +7,13 @@ import { BLANK } from './values.js';
 const levelOf = block => (block.type === 'heading' ? block.attrs?.level || 1 : 0);
 const idOf = block => block.attrs?.blockId || null;
 
+/** Text or a field, also a blank one. A heading or line emptied by hand has none. */
+function hasContent(block) {
+  let found = false;
+  walk(block, node => { found ||= node.type === 'variable' || !!node.text?.trim(); });
+  return found;
+}
+
 /** Every heading, the title too: `{ id, title, level, index, end, parent }`, its blocks being `index` up to `end`. */
 function outline(doc) {
   const blocks = blocksOf(doc);
@@ -40,10 +47,10 @@ export const neighbourOf = (doc, section, direction) =>
   sectionsOf(doc).find(other => other.level === section.level
     && (direction < 0 ? other.end === section.index : other.index === section.end)) || null;
 
-/** The template's sections of which no block is left in the document. One inside another missing one isn't listed. */
+/** The template's sections of which no block with content is left in the document. One inside another missing one isn't listed. */
 export function missingSections(doc, template) {
   const present = new Set();
-  walk(doc, node => present.add(idOf(node)));
+  walk(doc, node => { if (hasContent(node)) present.add(idOf(node)); });
   const blocks = blocksOf(template);
   const missing = new Set();
   return sectionsOf(template).filter(section => {

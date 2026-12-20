@@ -104,9 +104,21 @@ export const SectionControls = Extension.create({
         const json = tr.doc.toJSON();
         if (!template || !missingSections(json, template).some(section => section.id === id)) return false;
         if (dispatch) {
-          const pos = positionOf(tr.doc, placeFor(json, template, id));
-          closeHistory(tr).insert(pos, Fragment.fromJSON(state.schema, blankSection(template, id)));
-          tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
+          const { doc } = tr;
+          const start = tr.steps.length;
+          const pos = positionOf(doc, placeFor(json, template, id));
+          const section = Fragment.fromJSON(state.schema, blankSection(template, id));
+          closeHistory(tr).insert(pos, section);
+          tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1)));
+
+          // An empty heading or line that was left of it has the same id.
+          const ids = new Set(section.content.map(block => block.attrs.blockId));
+          doc.forEach((block, from) => {
+            if (!ids.has(block.attrs.blockId)) return;
+            const { mapping } = tr;
+            tr.delete(mapping.slice(start).map(from), mapping.slice(start).map(from + block.nodeSize, -1));
+          });
+          tr.scrollIntoView();
         }
         return true;
       },

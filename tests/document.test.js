@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BLANK, CHECKED, countBlanks, createDocumentEditor, goToBlank, toDocumentHtml, toDocumentText,
 } from '../src/document/index.js';
+import { sectionMenu } from '../src/document/SectionControls.js';
 import { fillDocument } from '../demo/fill.js';
 import { b, br, doc, p, t } from './helpers.js';
 
@@ -155,6 +156,7 @@ describe('document editor', () => {
     it.each([
       ['typing where bold starts', editor => type(editor, at(editor, 'acute'), 'x')],
       ['typing where bold ends', editor => type(editor, at(editor, ' fracture'), 'x')],
+      ['deleting the text of its first line', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'No '), at(editor, 'seen.') - 1))],
       ['deleting its first line', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'No '), at(editor, 'seen.')))],
       ['deleting its last line', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'seen.') - 1, at(editor, 'seen.') + 5))],
       ['joining its lines', editor => editor.view.dispatch(editor.state.tr.delete(at(editor, 'seen.') - 1, at(editor, 'seen.')))],
@@ -556,6 +558,31 @@ describe('sections', () => {
     expect(idsOf(editor)).toEqual(idsOf({ getJSON: () => TEMPLATE }));
     expect(toDocumentText(editor.getJSON())).toContain('Course\n***');
     editor.commands.undo();
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it.each([
+    ['its heading and line', ['Course', 'Fell at home.'], []],
+    ['the line and then the heading', ['Course'], ['a1']],
+    ['the heading and then the line', ['Fell at home.'], ['a']],
+  ])('adds one back after %s was emptied by hand, in the place of what is left', (_name, emptied, removed) => {
+    const editor = open();
+    removed.forEach(id => editor.state.doc.forEach((node, pos) => {
+      if (node.attrs.blockId === id) editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize));
+    }));
+    emptied.forEach(text => {
+      const { $from } = editor.state.doc.resolve(caretAfter(editor, text)).blockRange();
+      editor.view.dispatch(editor.state.tr.delete($from.start(1), $from.end(1)));
+    });
+    const before = editor.getJSON();
+    expect(sectionMenu(editor).missing.map(section => section.id)).toEqual(['a']);
+    editor.commands.addSection('a');
+    expect(idsOf(editor)).toEqual(idsOf({ getJSON: () => TEMPLATE }));
+    expect(toDocumentText(editor.getJSON())).toContain('Consult\n\nCourse\n***\n\nExam');
+    expect(editor.state.selection.$from.parent.textContent).toBe('Course');
+    expect(sectionMenu(editor).missing).toEqual([]);
     editor.commands.undo();
     expect(editor.getJSON()).toEqual(before);
     editor.destroy();

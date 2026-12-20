@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import { createTemplateEditor } from '../src/createTemplateEditor.js';
-import { BLANK, CHECKED, createDocumentEditor, toDocumentHtml, toDocumentText } from '../src/document/index.js';
+import { undoDepth } from '@tiptap/pm/history';
+import { BLANK, CHECKED, createDocumentEditor, fillFields, toDocumentHtml, toDocumentText } from '../src/document/index.js';
 import { doc, p, t } from './helpers.js';
 
 const field = (key, attrs = {}, value = '') => ({
@@ -212,6 +213,55 @@ describe('the last visit\'s answer', () => {
     expect(fieldAt(editor, 'lungs').node.attrs.source).toEqual(DOCTOR);
   });
 
+  it('shows only when the field can take it, and the blank marker is no answer', async () => {
+    const editor = await mount({
+      content: doc(p('b1',
+        field('a', { kind: 'date', previous: '2026-05-02' }),
+        field('b', { kind: 'date', previous: '5/2/26' }),
+        field('c', { kind: 'checkbox', previous: 'Yes' }),
+        field('d', { previous: BLANK }, BLANK),
+        field('e', { previous: '  ' }),
+        field('f', { kind: 'select', options: ['Clear'], previous: ` ${BLANK} ` }, BLANK),
+      )),
+    });
+    expect(editor.view.dom.querySelector('.emeds-last-answer')).toBeNull();
+    const before = JSON.stringify(editor.getJSON());
+    ['a', 'b', 'c', 'd', 'e'].forEach(key => {
+      editor.commands.setNodeSelection(fieldAt(editor, key).pos);
+      altEnter(editor);
+    });
+    expect(JSON.stringify(editor.getJSON())).toBe(before);
+    expect(undoDepth(editor.state)).toBe(0);
+    click(editor.view.dom.querySelector('[data-variable-key=f]'));
+    await nextTick();
+    expect([...document.querySelectorAll('.emeds-picker-popover [role=option]')].map(option => option.textContent)).toEqual(['Clear']);
+  });
+
+  it('replaces an answered dropdown from its list, but no other answered field', async () => {
+    const editor = await mount({ content: doc(p('b1',
+      field('lungs', { kind: 'select', options: ['Clear', 'Wheezes'], previous: 'Wheezes' }, 'Clear'),
+      field('mood', { previous: 'Calm' }, 'Low'),
+    )) });
+    expect(editor.commands.takePrevious(fieldAt(editor, 'mood').pos)).toBe(false);
+    expect(editor.commands.takePrevious(fieldAt(editor, 'lungs').pos)).toBe(false);
+    click(editor.view.dom.querySelector('[data-variable-key=lungs]'));
+    await nextTick();
+    document.querySelector('.emeds-picker-previous').click();
+    await nextTick();
+    expect(fieldAt(editor, 'lungs').node.textContent).toBe('Wheezes');
+    expect(fieldAt(editor, 'mood').node.textContent).toBe('Low');
+  });
+
+  it('taken, is kept by a later fill', async () => {
+    const editor = await mount({ content: note() });
+    editor.commands.takePrevious(fieldAt(editor, 'pain').pos);
+    editor.commands.setTextSelection(1);
+    expect(fillFields(editor, { pain: { value: 'Severe', source: { id: 'r9', kind: 'file' } }, seen: { value: '06/01/2026' } }))
+      .toEqual({ filled: ['seen'], rejected: [], kept: ['pain'] });
+    expect(fieldAt(editor, 'pain').node.textContent).toBe('Mild, at night');
+    expect(fieldAt(editor, 'pain').node.attrs.source).toEqual(DOCTOR);
+  });
+
   it('is never copied out', () => {
     const editor = createDocumentEditor({ content: note() });
     const out = [toDocumentHtml(editor.getJSON()), toDocumentText(editor.getJSON()), copy(editor)].join('\n');
@@ -259,7 +309,7 @@ describe('the doctor\'s request to the AI', () => {
     expect(editor.view.dom.querySelector('.emeds-request input').getAttribute('aria-label')).toBe('Tell the AI what to write here');
   });
 
-  it('is typed by keyboard, kept on the field, and Undo changes the line', async () => {
+  it.each(['Enter', 'Escape'])('is typed by keyboard, kept on the field at every key, back with %s, and one Undo takes it back', async key => {
     const editor = await mount({ content, requests: true });
     editor.commands.newSection();
     const { pos } = fieldAt(editor, ownField(editor).attrs.key);
@@ -268,15 +318,30 @@ describe('the doctor\'s request to the AI', () => {
     altEnter(editor);
     const input = editor.view.dom.querySelector('.emeds-request input');
     expect(document.activeElement).toBe(input);
-    input.value = 'Summarize the wound care';
-    input.dispatchEvent(new Event('input'));
-    expect(ownField(editor).attrs.request).toBe('Summarize the wound care');
-    press(input, 'Enter');
+    ['Sum', 'Summarize', 'Summarize the wound care'].forEach(value => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      expect(ownField(editor).attrs.request).toBe(value);
+    });
+    press(input, key);
+    expect(document.activeElement).not.toBe(input);
     expect(editor.state.selection.from).toBe(pos + 1);
+    expect(ownField(editor).attrs.request).toBe('Summarize the wound care');
     editor.commands.undo();
     expect(ownField(editor).attrs.request).toBe('');
     expect(input.value).toBe('');
     expect(editor.view.dom.querySelector('.emeds-request input')).toBe(input);
+    editor.commands.undo();
+    expect(ownField(editor)).toBeUndefined();
+  });
+
+  it('is not shown without requests, and a stored one is saved untouched', async () => {
+    const content = doc(line('b1', field('own_a1', { request: 'Summarize the wound care' })));
+    const editor = await mount({ content });
+    expect(editor.view.dom.querySelector('.emeds-request')).toBeNull();
+    editor.commands.setTextSelection(2);
+    altEnter(editor);
+    expect(JSON.stringify(editor.getJSON())).toBe(JSON.stringify(content));
   });
 
   it('is never copied out', async () => {

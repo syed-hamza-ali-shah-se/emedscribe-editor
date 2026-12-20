@@ -13,7 +13,17 @@ export const REQUEST_LABEL = 'Tell the AI what to write here';
 const CHOSEN = ['select', 'multiselect'];
 
 const isBlank = node => ['', BLANK].includes(node.textContent.trim());
-export const previousOf = node => (typeof node.attrs.previous === 'string' && node.attrs.previous.trim() ? node.attrs.previous : null);
+/** The last visit's answer, or null when there is none: empty or the blank marker is none. */
+export const previousOf = node => {
+  const { previous } = node.attrs;
+  return typeof previous === 'string' && !['', BLANK].includes(previous.trim()) ? previous : null;
+};
+/** The field's content for its last answer, or null when it can't hold it. */
+const previousContent = (schema, node) => {
+  const previous = previousOf(node);
+  const content = previous && contentFor(schema, node, { value: previous });
+  return content?.length ? content : null;
+};
 const hasRequest = node => typeof node.attrs.request === 'string';
 
 /** The field the cursor is in, on or right after: `{ pos, node }`, or null. */
@@ -52,9 +62,20 @@ function requestLine(editor, key, value) {
     input.placeholder = REQUEST_LABEL;
     input.setAttribute('aria-label', REQUEST_LABEL);
     input.dataset.requestKey = key;
-    input.addEventListener('input', () => {
+    // Each key is written at once, outside Undo, so nothing is lost; leaving the line makes it one Undo step.
+    let before = null;
+    const write = (text, addToHistory) => {
       const field = requestField(editor.state.doc, key);
-      if (field) editor.view.dispatch(editor.state.tr.setNodeAttribute(field.pos, 'request', input.value));
+      if (field) editor.view.dispatch(editor.state.tr.setNodeAttribute(field.pos, 'request', text).setMeta('addToHistory', addToHistory));
+    };
+    input.addEventListener('focus', () => { before = requestField(editor.state.doc, key)?.node.attrs.request ?? null; });
+    input.addEventListener('input', () => write(input.value, false));
+    input.addEventListener('blur', () => {
+      if (before === null || before === input.value) return;
+      const [start, text] = [before, input.value];
+      before = null;
+      write(start, false);
+      write(text, true);
     });
     input.addEventListener('keydown', event => {
       if (!['Enter', 'Escape'].includes(event.key)) return;
@@ -89,15 +110,22 @@ function lastVisitHint(editor, text) {
 export const FollowupFields = Extension.create({
   name: 'followupFields',
 
+  addOptions() {
+    return { requests: false };
+  },
+
   addCommands() {
     return {
-      /** Writes the field's last-visit answer into it as the doctor's. Without `pos`, the field at the cursor. */
-      takePrevious: pos => ({ tr, dispatch }) => {
+      /**
+       * Writes the field's last-visit answer into it as the doctor's. Without `pos`, the field at the cursor. Only into a
+       * blank field, unless `replace` (a choice in the dropdown's list).
+       */
+      takePrevious: (pos, { replace = false } = {}) => ({ tr, dispatch }) => {
         const field = typeof pos === 'number' ? { pos, node: tr.doc.nodeAt(pos) } : fieldAtCursor(tr);
         if (!this.editor.isEditable || field?.node?.type.name !== 'variable') return false;
-        const previous = previousOf(field.node);
-        const content = previous && contentFor(tr.doc.type.schema, field.node, { value: previous });
-        if (!content?.length) return false;
+        if (!replace && !isBlank(field.node)) return false;
+        const content = previousContent(tr.doc.type.schema, field.node);
+        if (!content) return false;
         if (dispatch) {
           tr.replaceWith(field.pos + 1, field.pos + field.node.nodeSize - 1, content)
             .setNodeAttribute(field.pos, 'source', DOCTOR_SOURCE)
@@ -114,19 +142,20 @@ export const FollowupFields = Extension.create({
       'Alt-Enter': ({ editor }) => {
         const field = fieldAtCursor(editor.state);
         if (!field || !editor.isEditable) return false;
-        if (hasRequest(field.node)) {
+        if (this.options.requests && hasRequest(field.node)) {
           const input = [...editor.view.dom.querySelectorAll('input[data-request-key]')]
             .find(element => element.dataset.requestKey === field.node.attrs.key);
           input?.focus();
           return !!input;
         }
-        return isBlank(field.node) && editor.commands.takePrevious(field.pos);
+        return editor.commands.takePrevious(field.pos);
       },
     };
   },
 
   addProseMirrorPlugins() {
     const { editor } = this;
+    const { requests } = this.options;
     return [
       new Plugin({
         key: new PluginKey('followupFields'),
@@ -137,12 +166,12 @@ export const FollowupFields = Extension.create({
             doc.descendants((node, pos) => {
               if (node.type.name !== 'variable') return true;
               const previous = previousOf(node);
-              if (previous && isBlank(node) && !CHOSEN.includes(node.attrs.kind)) {
+              if (isBlank(node) && !CHOSEN.includes(node.attrs.kind) && previousContent(doc.type.schema, node)) {
                 decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitHint(editor, previous), {
                   key: `last-answer-${previous}`, side: 1, ignoreSelection: true, stopEvent: () => true,
                 }));
               }
-              if (hasRequest(node)) {
+              if (requests && hasRequest(node)) {
                 const { key } = node.attrs;
                 decorations.push(Decoration.widget(doc.resolve(pos).before(), requestLine(editor, key, node.attrs.request), {
                   key: `request-${key}`, side: -1, ignoreSelection: true, stopEvent: () => true,

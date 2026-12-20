@@ -97,7 +97,7 @@ const options = computed(() => props.node.attrs.options || []);
 // The document editor's Ask again field: the last visit's answer, listed first.
 const previous = computed(() => {
   const { previous: text } = props.node.attrs;
-  return typeof text === 'string' && text.trim() ? text : '';
+  return typeof text === 'string' && text.trim() && text.trim() !== props.extension.options?.blank ? text : '';
 });
 
 // Checkbox + custom state is always derived from the node's current text
@@ -137,7 +137,7 @@ function commitCustom() {
 }
 
 function takePrevious() {
-  props.editor.commands.takePrevious?.(props.getPos());
+  props.editor.commands.takePrevious?.(props.getPos(), { replace: true });
   finish();
 }
 

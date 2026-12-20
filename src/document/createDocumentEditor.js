@@ -47,7 +47,7 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
     SectionControls.configure({ template, requests: !isTemplate && requests }),
     ...(isTemplate
       ? [VariableInsert.configure({ variables, blank: BLANK })]
-      : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases }), FollowupFields]),
+      : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases }), FollowupFields.configure({ requests })]),
   ];
 }
 

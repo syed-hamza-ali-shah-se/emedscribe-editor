@@ -56,13 +56,14 @@
 import { markRaw, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import {
-  DocumentToolbar, countBlanks, createDocumentEditor, fillDocument, goToBlank, toDocumentHtml, toDocumentText,
+  DocumentToolbar, countBlanks, createDocumentEditor, goToBlank, toDocumentHtml, toDocumentText,
 } from '../src/document/index.js';
 import { extractVariables } from '../src/core/index.js';
+import { fillDocument } from './fill.js';
 import { FIELD_LIBRARY, TEMPLATE } from './template.js';
 import { SOURCES, VISIT_LINE, answersFor } from './answers.js';
 
-const STORAGE_KEY = 'emedscribe-editor-demo';
+const STORAGE_KEY = 'emedscribe-editor-demo-2';
 const PHRASES = [
   { id: 1, triggers: ['.falls'], label: 'Fall precautions', content: 'Fall precautions in place. Call light within reach, bed in low position.' },
   { id: 2, triggers: ['.hip'], label: 'Hip precautions', content: 'Posterior hip precautions: no bending past 90 degrees, no crossing legs, no turning the leg inward.' },
@@ -110,6 +111,7 @@ function openEditor() {
   editor.value = markRaw(createDocumentEditor({
     mode: mode.value,
     content,
+    template: mode.value === 'note' ? template.value : null,
     phrases: PHRASES,
     variables: FIELD_LIBRARY,
     onUpdate: ({ editor: current }) => {

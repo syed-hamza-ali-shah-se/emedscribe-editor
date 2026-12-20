@@ -4,7 +4,7 @@
     ref="trigger"
     :data-variable-key="node.attrs.key"
     class="emeds-variable emeds-variable-picker"
-    :class="{ 'is-open': isOpen, 'is-empty': !currentValue }"
+    :class="{ 'is-open': isOpen, 'is-empty': !answer }"
     role="button"
     tabindex="0"
     contenteditable="false"
@@ -21,13 +21,20 @@
       :style="popoverStyle"
       @click.stop
     >
-      <ul class="emeds-picker-options">
+      <ul class="emeds-picker-options" role="listbox" :aria-multiselectable="!isSingle" :aria-label="node.attrs.label || node.attrs.key">
         <li
           v-for="opt in options"
           :key="opt"
           class="emeds-picker-option"
           :class="{ 'is-selected': selectedSet.has(opt) }"
+          role="option"
+          :aria-selected="selectedSet.has(opt)"
+          tabindex="-1"
           @click="toggleOption(opt)"
+          @keydown.enter.prevent="toggleOption(opt)"
+          @keydown.space.prevent="toggleOption(opt)"
+          @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
+          @keydown.up.prevent="$event.currentTarget.previousElementSibling?.focus()"
         >
           <span class="emeds-picker-check">{{ selectedSet.has(opt) ? '✓' : '' }}</span>
           <span class="emeds-picker-label">{{ opt }}</span>
@@ -53,7 +60,7 @@
 // Select/multiselect node view — port of the extension's VariablePicker.vue.
 // The committed value is written INTO THE NODE'S TEXT CONTENT via a
 // transaction, so extraction/serialization see it like any other text.
-import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import {
   formatVariableDisplay,
@@ -75,7 +82,9 @@ const options = computed(() => props.node.attrs.options || []);
 // content, so the popover reflects saved values (reopened notes, follow-ups)
 // without any duplicated state.
 const currentValue = computed(() => props.node.textContent || '');
-const parsed = computed(() => parseVariableValue(currentValue.value, options.value));
+// The document editor's blank (`***`) is no answer, so a choice replaces it.
+const answer = computed(() => (currentValue.value.trim() === props.extension.options?.blank ? '' : currentValue.value));
+const parsed = computed(() => parseVariableValue(answer.value, options.value));
 const selectedSet = computed(() => new Set(parsed.value.selected));
 
 // The trigger shows the stored value (default when empty), with the same
@@ -92,14 +101,14 @@ const isSingle = computed(() => props.node.attrs.kind === 'select');
 
 function commit(nextSelected) {
   const next = composeVariableValue(nextSelected, customDraft.value, options.value);
-  if (next !== currentValue.value) writeVariableValue(props.editor, props.getPos, next);
+  if (next !== answer.value) writeVariableValue(props.editor, props.getPos, next);
 }
 
 function toggleOption(opt) {
   if (isSingle.value) {
     customDraft.value = '';
     commit(selectedSet.value.has(opt) ? [] : [opt]);
-    isOpen.value = false;
+    hide();
     return;
   }
   const next = selectedSet.value.has(opt)
@@ -114,7 +123,15 @@ function commitCustom() {
 
 function done() {
   commitCustom();
+  hide();
+}
+
+// Opened by keyboard, the list takes the focus and gives it back to the editor.
+let byKeyboard = false;
+
+function hide() {
   isOpen.value = false;
+  if (byKeyboard) props.editor.view.focus();
 }
 
 function open() {
@@ -142,12 +159,17 @@ function close() {
   // Commit the draft on every close path (outside click, Escape, scroll,
   // resize) so typed custom text is never lost.
   commitCustom();
-  isOpen.value = false;
+  hide();
 }
 
-function toggle() {
-  if (isOpen.value) close();
-  else open();
+function toggle(event) {
+  if (isOpen.value) {
+    close();
+    return;
+  }
+  open();
+  byKeyboard = event.detail === 0;
+  if (byKeyboard) nextTick(() => popover.value?.querySelector('[role=option], input')?.focus());
 }
 
 function onDocumentClick() {

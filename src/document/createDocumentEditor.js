@@ -9,23 +9,18 @@ import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableHeader from '@tiptap/extension-table-header';
 import TableCell from '@tiptap/extension-table-cell';
-import { BlockIdExtension } from '../schema/BlockIdExtension.js';
 import { TabNavigation } from '../plugins/tabNavigation.js';
 import { DotPhrases } from '../plugins/dotPhrases.js';
 import { VariableInsert } from '../plugins/variableInsert.js';
 import { DocumentHighlight, FontSize, SourceMark } from './marks.js';
 import { BlankHighlight, SourceGuard } from './plugins.js';
+import { DocumentBlockId } from './DocumentBlockId.js';
+import { DocumentClipboard } from './clipboard.js';
+import { SectionControls } from './SectionControls.js';
 import { DocumentTemplateVariable, DocumentVariable } from './DocumentVariable.js';
+import { normalizeNewlines } from '../core/doc.js';
 
-const BLOCKS = ['paragraph', 'heading', 'bulletList', 'orderedList', 'table', 'horizontalRule'];
-
-const DocumentBlockId = BlockIdExtension.extend({
-  addGlobalAttributes() {
-    return this.parent().map(group => ({ ...group, types: BLOCKS }));
-  },
-});
-
-export function documentExtensions({ mode = 'note', phrases = () => [], variables = () => [] } = {}) {
+export function documentExtensions({ mode = 'note', template = null, phrases = () => [], variables = () => [] } = {}) {
   const isTemplate = mode === 'template';
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, blockquote: false, codeBlock: false, code: false }),
@@ -45,11 +40,20 @@ export function documentExtensions({ mode = 'note', phrases = () => [], variable
     BlankHighlight,
     isTemplate ? DocumentTemplateVariable : DocumentVariable,
     DocumentBlockId,
-    ...(isTemplate ? [VariableInsert.configure({ variables })] : [TabNavigation, DotPhrases.configure({ phrases })]),
+    DocumentClipboard,
+    SectionControls.configure({ template }),
+    ...(isTemplate ? [VariableInsert.configure({ variables })] : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases })]),
   ];
 }
 
-/** A Word-like editor. `mode` is 'note', where fields hold values, or 'template', where they are set up. */
-export function createDocumentEditor({ mode, phrases, variables, ...editorOptions } = {}) {
-  return new Editor({ extensions: documentExtensions({ mode, phrases, variables }), ...editorOptions });
+/**
+ * A Word-like editor. `mode` is 'note', where fields hold values, or 'template', where they are set up. `template` is
+ * the document a note was made from: its sections can be added back once they are removed.
+ */
+export function createDocumentEditor({ content = null, mode, template, phrases, variables, ...editorOptions } = {}) {
+  return new Editor({
+    content: normalizeNewlines(content),
+    extensions: documentExtensions({ mode, template, phrases, variables }),
+    ...editorOptions,
+  });
 }

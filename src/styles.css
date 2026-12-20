@@ -70,6 +70,8 @@ mark.emeds-highlight {
   transition: background-color 0.2s, box-shadow 0.2s, border-bottom-style 0.2s;
 }
 
+.emeds-picker-option:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+
 .emeds-variable-picker:hover,
 .emeds-variable-picker:focus,
 .emeds-variable-picker.is-open {

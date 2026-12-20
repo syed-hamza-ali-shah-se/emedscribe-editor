@@ -1,7 +1,7 @@
-// Puts answers into a template's fields. Pure JSON, like core/.
+// Puts answers into a template's fields. Demo only: real notes are built by the server.
 
-import { clone, inlineText, textToInline, walk } from '../core/doc.js';
-import { BLANK, CHECKED, UNCHECKED } from './values.js';
+import { clone, textToInline, walk } from '../src/core/index.js';
+import { BLANK, CHECKED, UNCHECKED } from '../src/document/index.js';
 
 /** The answer as the field's text, or null when the field can't hold it. */
 function valueFor({ kind, options = [] }, value) {
@@ -49,22 +49,4 @@ export function fillDocument(template, answers) {
     node.attrs.source = answer.source || null;
   });
   return { doc, rejected };
-}
-
-/** How many fields the document has, and how many fields and `***` still need an answer. */
-export function countBlanks(doc) {
-  let fields = 0;
-  let blanks = 0;
-  const visit = node => {
-    if (node.type === 'variable') {
-      fields += 1;
-      const text = inlineText(node);
-      if (!text.trim() || text.includes(BLANK)) blanks += 1;
-      return;
-    }
-    if (node.type === 'text') blanks += (node.text || '').split(BLANK).length - 1;
-    (node.content || []).forEach(visit);
-  };
-  visit(doc || {});
-  return { fields, blanks };
 }

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import {
-  BLANK, CHECKED, countBlanks, createDocumentEditor, fillDocument, toDocumentHtml, toDocumentText,
+  BLANK, CHECKED, countBlanks, createDocumentEditor, goToBlank, toDocumentHtml, toDocumentText,
 } from '../src/document/index.js';
+import { fillDocument } from '../demo/fill.js';
 import { b, br, doc, p, t } from './helpers.js';
 
 const field = (key, attrs = {}) => ({ type: 'variable', attrs: { key, kind: 'text', options: [], default: BLANK, ...attrs } });
@@ -118,6 +119,16 @@ describe('document editor', () => {
     editor.destroy();
   });
 
+  it('drops the whole statement\'s source when part of it is bold or on another line', () => {
+    const source = { type: 'source', attrs: record };
+    const editor = open(doc(p('b1', { ...field('x'), content: [
+      { ...t('No '), marks: [source] }, { ...b('acute'), marks: [{ type: 'bold' }, source] }, br(), { ...t('fracture'), marks: [source] },
+    ] })));
+    editor.view.dispatch(editor.state.tr.delete(2, 5));
+    expect(sources(editor)).toEqual([]);
+    editor.destroy();
+  });
+
   it('drops a field\'s source when its value changes, and only that field\'s', () => {
     const editor = open(fillDocument(doc(p('b1', field('x'), t(' and '), field('y'))), {
       x: { value: 'one', source: record }, y: { value: 'two', source: record },
@@ -140,6 +151,208 @@ describe('document editor', () => {
     const editor = open(doc(p('b1', t('a'))));
     editor.chain().selectAll().insertTable({ rows: 2, cols: 2 }).run();
     editor.state.doc.forEach(node => expect(node.attrs.blockId).toBeTruthy());
+    editor.destroy();
+  });
+});
+
+const h = (level, id, ...content) => ({ type: 'heading', attrs: { level, blockId: id }, content });
+const idsOf = editor => editor.getJSON().content.map(node => node.attrs.blockId);
+const caretAfter = (editor, text) => {
+  let at = null;
+  editor.state.doc.descendants((node, pos) => { if (node.isText && node.text.includes(text)) at = pos + node.text.indexOf(text) + text.length; });
+  return at;
+};
+
+describe('block ids', () => {
+  const open = () => createDocumentEditor({ content: doc(p('b1', t('one')), p('b2', t('two')), p('b3', t('three'))) });
+
+  it('survive a style set on several lines', () => {
+    const editor = open();
+    editor.chain().selectAll().setHeading({ level: 2 }).run();
+    expect(idsOf(editor)).toEqual(['b1', 'b2', 'b3']);
+    editor.chain().selectAll().setParagraph().run();
+    expect(idsOf(editor)).toEqual(['b1', 'b2', 'b3']);
+    editor.destroy();
+  });
+
+  it('survive "## " typed at the start of a line', () => {
+    const editor = open();
+    const at = caretAfter(editor, 'two') - 3;
+    editor.view.dispatch(editor.state.tr.insertText('##', at));
+    editor.commands.setTextSelection(at + 2);
+    editor.view.someProp('handleTextInput', handle => handle(editor.view, at + 2, at + 2, ' '));
+    expect(editor.getJSON().content[1].type).toBe('heading');
+    expect(idsOf(editor)).toEqual(['b1', 'b2', 'b3']);
+    editor.destroy();
+  });
+
+  it('stay with the text after Enter at the start of a line', () => {
+    const editor = open();
+    editor.chain().setTextSelection(caretAfter(editor, 'two') - 3).splitBlock().run();
+    const [first, blank, second, third] = idsOf(editor);
+    expect([first, second, third]).toEqual(['b1', 'b2', 'b3']);
+    expect(blank).toBeTruthy();
+    editor.commands.undo();
+    expect(idsOf(editor)).toEqual(['b1', 'b2', 'b3']);
+    editor.destroy();
+  });
+
+  it('are gone once the line is deleted', () => {
+    const editor = open();
+    editor.view.dispatch(editor.state.tr.delete(0, editor.state.doc.child(0).nodeSize));
+    expect(idsOf(editor)).toEqual(['b2', 'b3']);
+    editor.destroy();
+  });
+});
+
+describe('blank fields', () => {
+  it('are found by Tab when the server filled them with ***', () => {
+    const editor = createDocumentEditor({
+      content: doc(p('b1', { ...field('x'), content: [t(BLANK)] }, { ...field('y', { kind: 'select', options: ['A'] }), content: [t(BLANK)] })),
+    });
+    goToBlank(editor);
+    expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to)).toBe(BLANK);
+    goToBlank(editor);
+    expect(editor.state.selection.node.attrs.key).toBe('y');
+    editor.destroy();
+  });
+
+  it('do not take in what is typed after a checkbox', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', { ...field('x', { kind: 'checkbox' }), content: [t(CHECKED)] })) });
+    const after = 1 + editor.state.doc.child(0).child(0).nodeSize;
+    expect(editor.view.someProp('handleTextInput', handle => handle(editor.view, after, after, 'x'))).toBeFalsy();
+    editor.destroy();
+  });
+});
+
+describe('Ctrl+C', () => {
+  const copy = (editor, from, to) => {
+    editor.commands.setTextSelection({ from, to });
+    const { dom, text } = editor.view.serializeForClipboard(editor.state.selection.content());
+    return { html: dom.innerHTML, text };
+  };
+  const note = () => createDocumentEditor({
+    content: doc(p('b1', t('Pain: '), field('pain', { instruction: 'Short.' }), t(' today')), { type: 'bulletList', content: [item(t('Lungs clear'))] }),
+  });
+
+  it('copies a blank field as ***', () => {
+    const editor = note();
+    const { html, text } = copy(editor, 1, editor.state.doc.content.size);
+    expect(text).toBe('Pain: *** today\n- Lungs clear');
+    expect(html.replace(/<[^>]+>/g, '')).toBe('Pain: *** todayLungs clear');
+    editor.destroy();
+  });
+
+  it('pastes it back as the same blank field', () => {
+    const editor = note();
+    const before = editor.getJSON().content[0].content[1];
+    const { html } = copy(editor, 1, editor.state.doc.child(0).nodeSize - 1);
+    editor.commands.setTextSelection(editor.state.doc.content.size - 3);
+    editor.view.pasteHTML(html, new Event('paste'));
+    const fields = [];
+    editor.state.doc.descendants(node => { if (node.type.name === 'variable') fields.push(node.toJSON()); });
+    expect(fields).toEqual([before, before]);
+    editor.destroy();
+  });
+
+  it('copies a few words of a list without its bullet', () => {
+    const editor = note();
+    const end = caretAfter(editor, 'clear');
+    expect(copy(editor, end - 5, end).text).toBe('clear');
+    editor.destroy();
+  });
+});
+
+describe('sections', () => {
+  const record1 = { type: 'source', attrs: { id: 'r1', kind: 'file' } };
+  const TEMPLATE = doc(
+    h(1, 'title', t('Consult')),
+    h(2, 'a', t('Course')), p('a1', field('course')),
+    h(2, 'b', t('Exam')), p('b1', field('exam', { kind: 'select', options: ['Clear'] })),
+    h(2, 'c', t('Plan')), p('c1', field('plan', { kind: 'checkbox' }), t(' agreed')),
+  );
+  const open = () => {
+    const note = structuredClone(TEMPLATE);
+    note.content[2].content[0].content = [{ ...t('Fell at home.'), marks: [record1] }];
+    note.content[4].content[0].content = [t('Clear')];
+    note.content[4].content[0].attrs.source = { id: 'r1', kind: 'file' };
+    return createDocumentEditor({ content: note, template: TEMPLATE });
+  };
+  const inside = (editor, text) => editor.commands.setTextSelection(caretAfter(editor, text));
+
+  it('moves one with everything in it, in one step of Undo', () => {
+    const editor = open();
+    const before = editor.getJSON();
+    inside(editor, 'Exam');
+    editor.commands.moveSection(-1);
+    expect(idsOf(editor)).toEqual(['title', 'b', 'b1', 'a', 'a1', 'c', 'c1']);
+    expect(editor.state.selection.$from.parent.textContent).toBe('Exam');
+    editor.commands.moveSection(1);
+    expect(editor.getJSON()).toEqual(before);
+    editor.commands.undo();
+    expect(idsOf(editor)).toEqual(['title', 'b', 'b1', 'a', 'a1', 'c', 'c1']);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it('does not move past the first or last place', () => {
+    const editor = open();
+    inside(editor, 'Course');
+    expect(editor.commands.moveSection(-1)).toBe(false);
+    inside(editor, 'Plan');
+    expect(editor.commands.moveSection(1)).toBe(false);
+    editor.destroy();
+  });
+
+  it('removes one and adds it back blank, with the ids of the template', () => {
+    const editor = open();
+    const before = editor.getJSON();
+    inside(editor, 'Course');
+    editor.commands.removeSection();
+    expect(idsOf(editor)).toEqual(['title', 'b', 'b1', 'c', 'c1']);
+    expect(editor.commands.addSection('b')).toBe(false);
+    editor.commands.addSection('a');
+    expect(idsOf(editor)).toEqual(idsOf({ getJSON: () => TEMPLATE }));
+    expect(toDocumentText(editor.getJSON())).toContain('Course\n***');
+    editor.commands.undo();
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it('can remove every section, and the ids do not stay behind', () => {
+    const editor = createDocumentEditor({ content: doc(h(2, 'a', t('Course')), p('a1', t('x'))), template: TEMPLATE });
+    editor.commands.removeSection();
+    expect(idsOf(editor)).not.toContain('a');
+    expect(idsOf(editor)).not.toContain('a1');
+    editor.commands.addSection('a');
+    expect(idsOf(editor)).toEqual(expect.arrayContaining(['a', 'a1']));
+    editor.destroy();
+  });
+
+  it('starts a new one after the section the cursor is in', () => {
+    const editor = open();
+    inside(editor, 'Course');
+    editor.commands.newSection();
+    expect(editor.getJSON().content.map(node => node.type).slice(3, 5)).toEqual(['heading', 'paragraph']);
+    expect(idsOf(editor)[5]).toBe('b');
+    expect(new Set(idsOf(editor)).size).toBe(9);
+    expect(editor.state.selection.$from.parent.type.name).toBe('heading');
+    editor.destroy();
+  });
+});
+
+describe('opening older content', () => {
+  it('turns a newline inside text into a line break', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', t('a\nb'))) });
+    expect(editor.getJSON().content[0].content.map(node => node.type)).toEqual(['text', 'hardBreak', 'text']);
+    editor.destroy();
+  });
+
+  it('reads pasted HTML with a broken source', () => {
+    const editor = createDocumentEditor({ content: '<p><span data-variable-key="x" data-variable-source="{bad">v</span></p>' });
+    expect(editor.getText()).toBe('v');
     editor.destroy();
   });
 });

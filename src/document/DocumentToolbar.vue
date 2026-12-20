@@ -1,5 +1,5 @@
 <template>
-  <div class="emeds-toolbar" role="toolbar" aria-label="Formatting" @mousedown="keepSelection">
+  <div ref="toolbar" class="emeds-toolbar" role="toolbar" aria-label="Formatting" aria-keyshortcuts="Alt+F10" @mousedown="keepSelection" @keydown.esc="onEscape" @toggle.capture="onMenuToggle">
     <button type="button" title="Undo" aria-label="Undo" :disabled="!can.undo" @click="run(c => c.undo())"><Undo2 :size="16" /></button>
     <button type="button" title="Redo" aria-label="Redo" :disabled="!can.redo" @click="run(c => c.redo())"><Redo2 :size="16" /></button>
     <span class="emeds-toolbar-gap"></span>
@@ -69,6 +69,20 @@
         </template>
       </div>
     </details>
+    <details ref="sectionMenuElement" class="emeds-toolbar-menu">
+      <summary title="Section">Section</summary>
+      <div v-if="sections" class="emeds-toolbar-panel emeds-toolbar-list">
+        <template v-if="sections.current">
+          <span class="emeds-toolbar-heading">{{ sections.current.title || 'Untitled' }}</span>
+          <button type="button" :aria-disabled="!sections.canMoveUp" @click="moveSection(-1)">Move up</button>
+          <button type="button" :aria-disabled="!sections.canMoveDown" @click="moveSection(1)">Move down</button>
+          <button type="button" @click="pick(c => c.removeSection())">Remove</button>
+        </template>
+        <span class="emeds-toolbar-heading">Add section</span>
+        <button v-for="section in sections.missing" :key="section.id" type="button" @click="pick(c => c.addSection(section.id))">{{ section.title || 'Untitled' }}</button>
+        <button type="button" @click="pick(c => c.newSection())">New section</button>
+      </div>
+    </details>
     <details v-if="fields.length" ref="fieldMenu" class="emeds-toolbar-menu">
       <summary title="Insert field"><Plus :size="16" /> Field</summary>
       <div class="emeds-toolbar-panel emeds-toolbar-list">
@@ -79,11 +93,12 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
   AlignCenter, AlignLeft, AlignRight, Baseline, Bold, Highlighter, Italic, List, ListOrdered, Plus, Redo2,
   Strikethrough, Table as TableIcon, Underline, Undo2,
 } from '@lucide/vue';
+import { sectionMenu } from './SectionControls.js';
 import { BLANK } from './values.js';
 
 const props = defineProps({
@@ -125,14 +140,18 @@ const TABLE_ACTIONS = [
   { label: 'Delete table', run: c => c.deleteTable() },
 ];
 
+const toolbar = ref(null);
 const highlightMenu = ref(null);
 const colorMenu = ref(null);
 const tableMenu = ref(null);
 const fieldMenu = ref(null);
+const sectionMenuElement = ref(null);
+const sectionMenuOpen = ref(false);
 
 // The editor isn't reactive: every transaction bumps this, and what depends on the selection reads it.
 const revision = shallowRef(0);
 const bump = () => { revision.value += 1; };
+const onEditorFocus = () => closeMenus();
 
 const isActive = (...args) => revision.value >= 0 && props.editor.isActive(...args);
 const can = computed(() => ({
@@ -142,13 +161,14 @@ const can = computed(() => ({
 const block = computed(() => String([1, 2, 3].find(level => isActive('heading', { level })) || 0));
 const textStyle = computed(() => (revision.value >= 0 ? props.editor.getAttributes('textStyle') : {}));
 const inTable = computed(() => isActive('table'));
+const sections = computed(() => (sectionMenuOpen.value && revision.value >= 0 ? sectionMenu(props.editor) : null));
 
 function run(command) {
   command(props.editor.chain().focus()).run();
 }
 
 function closeMenus(except = null) {
-  for (const menu of [highlightMenu, colorMenu, tableMenu, fieldMenu]) {
+  for (const menu of [highlightMenu, colorMenu, tableMenu, sectionMenuElement, fieldMenu]) {
     if (menu.value && menu.value !== except) menu.value.open = false;
   }
 }
@@ -156,6 +176,29 @@ function closeMenus(except = null) {
 function pick(command) {
   run(command);
   closeMenus();
+}
+
+// The menu stays open and keeps the focus, to move it several places.
+function moveSection(direction) {
+  props.editor.chain().moveSection(direction).scrollIntoView().run();
+}
+
+// In a narrow side panel a menu near the right edge opens to the left.
+async function onMenuToggle({ target }) {
+  if (target === sectionMenuElement.value) sectionMenuOpen.value = target.open;
+  await nextTick();
+  const panel = target.open && target.querySelector('.emeds-toolbar-panel');
+  if (!panel) return;
+  panel.style.left = '0px';
+  const overflow = panel.getBoundingClientRect().right - toolbar.value.getBoundingClientRect().right + 8;
+  if (overflow > 0) panel.style.left = `${-overflow}px`;
+}
+
+function onEscape(event) {
+  const menu = event.target.closest('details[open]');
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector('summary').focus();
 }
 
 function setBlock(level) {
@@ -182,12 +225,23 @@ function onDocumentClick(event) {
   closeMenus(event.target.closest('.emeds-toolbar-menu'));
 }
 
+// Tab goes to the next blank, so the way from the text to the toolbar is Alt+F10.
+function onEditorKeydown(event) {
+  if (event.key !== 'F10' || !event.altKey) return;
+  event.preventDefault();
+  toolbar.value.querySelector('button:not(:disabled), select').focus();
+}
+
 onMounted(() => {
+  props.editor.view.dom.addEventListener('keydown', onEditorKeydown);
   props.editor.on('transaction', bump);
+  props.editor.on('focus', onEditorFocus);
   document.addEventListener('click', onDocumentClick);
 });
 onBeforeUnmount(() => {
+  props.editor.view.dom.removeEventListener('keydown', onEditorKeydown);
   props.editor.off('transaction', bump);
+  props.editor.off('focus', onEditorFocus);
   document.removeEventListener('click', onDocumentClick);
 });
 </script>

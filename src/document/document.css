@@ -71,6 +71,34 @@
 .emeds-source { border-bottom: 1px dotted #6b7280; cursor: pointer; }
 .emeds-source:hover { background-color: #ecfdf5; border-bottom-color: #047857; }
 
+/* --- Sections --- */
+
+.emeds-document .ProseMirror .emeds-empty-heading { position: relative; }
+.emeds-document .ProseMirror .emeds-empty-heading::before {
+  content: 'Section title';
+  position: absolute;
+  color: #9ca3af;
+  pointer-events: none;
+}
+.emeds-section-tools { position: relative; height: 0; user-select: none; }
+.emeds-section-tools > div { position: absolute; right: 0; bottom: 0; display: none; gap: 2px; background: #fff; }
+.emeds-section-tools.is-active > div,
+.emeds-section-tools:hover > div,
+.emeds-document .ProseMirror :is(h2, h3):hover + .emeds-section-tools > div { display: flex; }
+.emeds-section-tools button {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #fff;
+  color: #374151;
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.emeds-section-tools button:hover:not(:disabled) { background: #f3f4f6; }
+.emeds-section-tools button:disabled { opacity: 0.35; cursor: default; }
+
 /* --- Toolbar --- */
 
 .emeds-toolbar {
@@ -108,7 +136,8 @@
 .emeds-toolbar summary:focus-visible,
 .emeds-toolbar select:focus-visible { outline: 2px solid #2563eb; outline-offset: -1px; }
 .emeds-toolbar button[aria-pressed='true'] { background: #dbeafe; color: #1d4ed8; }
-.emeds-toolbar button:disabled { opacity: 0.35; cursor: default; }
+.emeds-toolbar button:disabled,
+.emeds-toolbar button[aria-disabled='true'] { opacity: 0.35; cursor: default; }
 .emeds-toolbar select { height: 30px; max-width: 110px; border: 1px solid #e5e7eb; border-radius: 4px; background: #fff; color: #374151; font: inherit; }
 .emeds-toolbar-gap { width: 1px; height: 20px; margin: 0 4px; background: #e5e7eb; }
 .emeds-toolbar-menu { position: relative; }
@@ -125,6 +154,7 @@
 }
 .emeds-toolbar-list { display: flex; flex-direction: column; min-width: 180px; max-height: 320px; overflow-y: auto; }
 .emeds-toolbar-list button { justify-content: flex-start; white-space: nowrap; }
+.emeds-toolbar-heading { padding: 6px 6px 2px; color: #6b7280; font-size: 12px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .emeds-swatches { display: flex; gap: 4px; align-items: center; }
 .emeds-swatches button { width: 24px; min-width: 24px; height: 24px; border: 1px solid #d1d5db; }
 .emeds-swatches .emeds-swatch-none { width: auto; border: none; }

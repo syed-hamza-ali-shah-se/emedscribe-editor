@@ -5,8 +5,8 @@
     class="emeds-variable emeds-variable-input"
     :class="{ 'is-empty': !value }"
     :role="isDate ? 'button' : 'checkbox'"
-    :aria-checked="isDate ? undefined : value === CHECKED"
-    :aria-label="node.attrs.label || node.attrs.key"
+    :aria-checked="isDate ? undefined : value ? value === CHECKED : 'mixed'"
+    :aria-label="`${node.attrs.label || node.attrs.key}${isDate ? `: ${value || 'blank'}` : ''}`"
     tabindex="0"
     contenteditable="false"
     @click="activate"
@@ -33,7 +33,7 @@ import { BLANK, CHECKED, UNCHECKED } from './values.js';
 const props = defineProps(nodeViewProps);
 const picker = ref(null);
 
-const value = computed(() => props.node.textContent);
+const value = computed(() => (props.node.textContent.trim() === BLANK ? '' : props.node.textContent));
 const isDate = computed(() => props.node.attrs.kind === 'date');
 const isoDate = computed(() => {
   const [, month, day, year] = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.value) || [];

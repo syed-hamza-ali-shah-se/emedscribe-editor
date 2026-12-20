@@ -85,7 +85,7 @@
 // clicking it opens the inspector where key/kind/options/default/label are
 // edited. Everything is drafted locally and committed to the node attrs when
 // the inspector closes, so half-typed edits never hit the document.
-import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { sanitizeVariableKey } from '../plugins/variableInsert.js';
 
@@ -193,9 +193,14 @@ function close() {
   isOpen.value = false;
 }
 
-function toggle() {
-  if (isOpen.value) close();
-  else open();
+function toggle(event) {
+  if (isOpen.value) {
+    close();
+    return;
+  }
+  open();
+  // opened by keyboard
+  if (event.detail === 0) nextTick(() => popover.value?.querySelector('input')?.focus());
 }
 
 function onDocumentClick() {

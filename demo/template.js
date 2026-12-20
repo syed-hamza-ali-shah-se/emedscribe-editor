@@ -49,9 +49,12 @@ const f = key => ({ type: 'variable', attrs: attrsOf(key) });
 
 export const FIELD_LIBRARY = Object.keys(FIELDS).map(attrsOf);
 
+// The server gives every template line an id that never changes.
+const withIds = blocks => blocks.map((block, i) => ({ ...block, attrs: { ...block.attrs, blockId: `demo-${i}` } }));
+
 export const TEMPLATE = {
   type: 'doc',
-  content: [
+  content: withIds([
     h(1, 'Initial rehabilitation consult', { textAlign: 'center' }),
     table(
       row('tableCell', [bold('Patient: '), f('patient')], [bold('Date of visit: '), f('visit_date')]),
@@ -92,5 +95,5 @@ export const TEMPLATE = {
     ),
     p(bold('Rehab potential: '), f('rehab_potential')),
     p(bold('Discharge goal: '), f('goal')),
-  ],
+  ]),
 };

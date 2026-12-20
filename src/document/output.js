@@ -7,7 +7,7 @@ const HIGHLIGHT = '#fef08a';
 const CELL_STYLE = 'border:1px solid #9ca3af;padding:4px 8px;vertical-align:top';
 const HEADING_SIZES = { 1: '16pt', 2: '13pt', 3: '11pt' };
 
-const fieldText = node => {
+export const fieldText = node => {
   const text = inlineText(node);
   return text.trim() ? text : node.attrs?.default || BLANK;
 };
@@ -102,15 +102,23 @@ function listLines(node, indent) {
 function blockLines(node, indent) {
   if (node.type === 'bulletList' || node.type === 'orderedList') return listLines(node, indent);
   if (node.type === 'table') {
-    return blocksOf(node).map(row => blocksOf(row)
-      .map(cell => blocksOf(cell).flatMap(block => blockLines(block, '')).join('; '))
-      .join(' | '));
+    return linesOf(blocksOf(node));
   }
+  if (node.type === 'tableRow') {
+    return [blocksOf(node).map(cell => linesOf(blocksOf(cell)).join('; ')).join(' | ')];
+  }
+  if (node.type === 'listItem') return linesOf(blocksOf(node));
+  if (node.type === 'variable') return [fieldText(node)];
   if (node.type === 'horizontalRule') return ['-----'];
   const lines = inlinePlain(node.content).split('\n').map(line => indent + line);
   return node.type === 'heading' ? ['', ...lines] : lines;
 }
 
+/** Plain text lines of blocks, or of any part of a document that can be copied. */
+export function linesOf(nodes) {
+  return nodes.flatMap(node => blockLines(node, ''));
+}
+
 export function toDocumentText(doc) {
-  return blocksOf(doc).flatMap(block => blockLines(block, '')).join('\n').trim();
+  return linesOf(blocksOf(doc)).join('\n').trim();
 }

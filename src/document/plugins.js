@@ -1,7 +1,11 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { goToBlank as goToSlot } from '../plugins/tabNavigation.js';
 import { BLANK } from './values.js';
+
+/** Selects the next (or previous) blank field or `***`; false when there is none. */
+export const goToBlank = (editor, backwards = false) => goToSlot(editor, backwards, { insideFields: true });
 
 /** Marks every `***` typed or left in the text, so a missing answer is easy to see. */
 export const BlankHighlight = Extension.create({
@@ -30,6 +34,26 @@ export const BlankHighlight = Extension.create({
 
 const markOf = node => node.marks.find(mark => mark.type.name === 'source');
 const sourceOf = node => node.attrs.source || markOf(node)?.attrs;
+
+/** A statement can be several text nodes: part of it bold, or on two lines. */
+function statementRange(parent, index, pos, mark) {
+  const isSame = node => node.marks.some(other => other.eq(mark));
+  let from = pos;
+  let to = pos + parent.child(index).nodeSize;
+  for (let i = index - 1, at = pos; i >= 0; i -= 1) {
+    const node = parent.child(i);
+    at -= node.nodeSize;
+    if (isSame(node)) from = at;
+    else if (node.type.name !== 'hardBreak') break;
+  }
+  for (let i = index + 1, at = to; i < parent.childCount; i += 1) {
+    const node = parent.child(i);
+    at += node.nodeSize;
+    if (isSame(node)) to = at;
+    else if (node.type.name !== 'hardBreak') break;
+  }
+  return { from, to };
+}
 
 /** Once someone edits a statement its source no longer vouches for it, so the source comes off. */
 export const SourceGuard = Extension.create({
@@ -71,11 +95,16 @@ export const SourceGuard = Extension.create({
                 if (!edited.size) return;
                 const from = Math.max(0, toNow(newStart, step, -1) - 1);
                 const to = Math.min(newState.doc.content.size, toNow(newEnd, step, 1) + 1);
-                newState.doc.nodesBetween(from, to, (node, pos) => {
+                newState.doc.nodesBetween(from, to, (node, pos, parent, index) => {
                   const source = sourceOf(node);
                   if (!source || !edited.has(source.id)) return;
-                  if (node.attrs.source) tr.setNodeAttribute(pos, 'source', null);
-                  else tr.removeMark(pos, pos + node.nodeSize, markOf(node).type);
+                  if (node.attrs.source) {
+                    tr.setNodeAttribute(pos, 'source', null);
+                    return;
+                  }
+                  const mark = markOf(node);
+                  const statement = statementRange(parent, index, pos, mark);
+                  tr.removeMark(statement.from, statement.to, mark.type);
                 });
               });
             });

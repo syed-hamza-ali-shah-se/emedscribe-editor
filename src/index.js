@@ -9,7 +9,7 @@ export * from './core/index.js';
 export { VariableNode } from './schema/VariableNode.js';
 export { HighlightMark } from './schema/HighlightMark.js';
 export { BlockIdExtension } from './schema/BlockIdExtension.js';
-export { TabNavigation, goToBlank } from './plugins/tabNavigation.js';
+export { TabNavigation } from './plugins/tabNavigation.js';
 export { DotPhrases, filterPhrases } from './plugins/dotPhrases.js';
 export {
   VariableInsert,

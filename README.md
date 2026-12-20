@@ -152,7 +152,9 @@ const editor = createDocumentEditor({
   about them is stored. The commands are `removeSection`, `moveSection(-1 | 1)`, `addSection(id)` and `newSection`.
   A section counts as removed when none of its template's blocks is left with text or a field, and comes back with the
   same `blockId`s: follow-ups match a note to its template by them. When a line is split, its id goes to the part with
-  more of its fields or, without fields, more of its text. A field that is cut and pasted takes the id of its line along.
+  more of its fields or, without fields, more of its text. A field that is cut and pasted takes the id of its line along,
+  but not into a block that keeps an id the note was opened with (a table, list, heading or other line): that block
+  keeps its own.
 - **Keyboard:** Tab to the next blank, Enter or Space to open a dropdown, checkbox or date, Alt+Shift+↑/↓ to move a
   section, Alt+F10 to the toolbar.
 - **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a

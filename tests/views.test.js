@@ -6,6 +6,7 @@ import { EditorContent } from '@tiptap/vue-3';
 import { createNoteEditor } from '../src/createNoteEditor.js';
 import { createTemplateEditor } from '../src/createTemplateEditor.js';
 import { DocumentToolbar, createDocumentEditor } from '../src/document/index.js';
+import { goToBlank } from '../src/plugins/tabNavigation.js';
 import { doc, p, t } from './helpers.js';
 
 const field = (kind, value = '') => ({
@@ -54,10 +55,13 @@ describe.each(pickers)('a dropdown in %s', (_name, create) => {
     return { ...opened, options: [...popup().querySelectorAll('[role=option]')] };
   };
 
-  it('takes the focus when opened by keyboard, and puts the cursor after the field once something is chosen', async () => {
+  it('takes the focus when opened by keyboard, stays open while ticking, and puts the cursor after the field on Escape', async () => {
     const { editor, options } = await openList('select');
     expect(document.activeElement).toBe(options[0]);
     press(options[0], 'Enter');
+    await nextTick();
+    expect(popup()).not.toBeNull();
+    press(options[0], 'Escape');
     await nextTick();
     expect(popup()).toBeNull();
     expect(editor.view.hasFocus()).toBe(true);
@@ -96,14 +100,129 @@ describe.each(pickers)('a dropdown in %s', (_name, create) => {
   it('leaves the focus and the selection alone when used by mouse', async () => {
     const { editor, other, options } = await openList('select', 1);
     const { selection } = editor.state;
-    other.focus();
     click(options[0], 1);
+    await nextTick();
+    expect(popup()).not.toBeNull();
+    other.focus();
+    click(other, 1);
     await nextTick();
     expect(popup()).toBeNull();
     expect(document.activeElement).toBe(other);
     expect(editor.state.selection.toJSON()).toEqual(selection.toJSON());
     expect(editor.getText()).toBe('Lungs: Clear today');
   });
+});
+
+// v0.9.0 (production) wrote ticked options in the order of the options, then custom text, joined by ", ";
+// the same text is parsed back when the note is opened again.
+describe.each(pickers.flatMap(([name, create]) => [['select', name, create], ['multiselect', name, create]]))(
+  'several choices in a %s dropdown in %s', (kind, _name, create) => {
+    const openList = async (value = '', attrs = {}) => {
+      const node = field(kind, value);
+      const opened = await open(create, { ...node, attrs: { ...node.attrs, ...attrs } });
+      click(trigger(opened.editor), 0);
+      await nextTick();
+      return { ...opened, options: [...popup().querySelectorAll('[role=option]')], custom: popup().querySelector('input') };
+    };
+    const ticked = options => options.filter(option => option.getAttribute('aria-selected') === 'true').map(option => option.querySelector('.emeds-picker-label').textContent);
+
+    it('are ticked with Space and Enter while the list stays open, in the order of the options', async () => {
+      const { editor, options } = await openList();
+      press(options[1], ' ');
+      await nextTick();
+      press(options[0], 'Enter');
+      await nextTick();
+      expect(popup()).not.toBeNull();
+      expect(ticked(options)).toEqual(['Clear', 'Wheezes']);
+      press(options[0], 'Escape');
+      expect(editor.getText()).toBe('Lungs: Clear, Wheezes today');
+    });
+
+    it('go after the ticked options with custom text, which Escape keeps', async () => {
+      const { editor, options, custom } = await openList();
+      press(options[1], ' ');
+      press(options[0], ' ');
+      custom.value = 'left base';
+      custom.dispatchEvent(new Event('input'));
+      press(custom, 'Escape');
+      expect(popup()).toBeNull();
+      expect(editor.getText()).toBe('Lungs: Clear, Wheezes, left base today');
+    });
+
+    it('are read back from a reopened note', async () => {
+      const { editor, options, custom } = await openList('Wheezes, left base');
+      expect(ticked(options)).toEqual(['Wheezes']);
+      expect(custom.value).toBe('left base');
+      press(options[0], ' ');
+      press(options[0], 'Escape');
+      expect(editor.getText()).toBe('Lungs: Clear, Wheezes, left base today');
+    });
+
+    it('can be one, kept when clicking away', async () => {
+      const { editor, options, other } = await openList();
+      click(options[0], 1);
+      click(other, 1);
+      await nextTick();
+      expect(popup()).toBeNull();
+      expect(editor.getText()).toBe('Lungs: Clear today');
+    });
+
+    it('leave the default when all are unticked', async () => {
+      const blank = create === createDocumentEditor ? '***' : 'Not assessed';
+      const { editor, options } = await openList(create === createDocumentEditor ? blank : '', { default: blank });
+      press(options[0], ' ');
+      expect(editor.getText()).toBe('Lungs: Clear today');
+      press(options[0], ' ');
+      press(options[0], 'Escape');
+      await nextTick();
+      expect(trigger(editor).textContent.replace('▾', '')).toBe(blank);
+    });
+  },
+);
+
+// The server writes `***` into a dropdown that has no value and no default.
+describe.each(pickers)('a dropdown holding *** in %s', (_name, create) => {
+  const openList = async value => {
+    const opened = await open(create, field('select', value));
+    click(trigger(opened.editor), 0);
+    await nextTick();
+    return { ...opened, options: [...popup().querySelectorAll('[role=option]')], custom: popup().querySelector('input') };
+  };
+
+  it('is unfilled: the custom box is empty and a choice replaces ***', async () => {
+    const { editor, options, custom } = await openList('***');
+    expect(custom.value).toBe('');
+    expect(options.some(option => option.getAttribute('aria-selected') === 'true')).toBe(false);
+    press(options[0], ' ');
+    press(options[0], 'Escape');
+    expect(editor.getText()).toBe('Lungs: Clear today');
+  });
+
+  it('keeps *** that is only part of the text as custom text', async () => {
+    const { editor, options, custom } = await openList('Calm ***');
+    expect(custom.value).toBe('Calm ***');
+    press(options[0], ' ');
+    press(options[0], 'Escape');
+    expect(editor.getText()).toBe('Lungs: Clear, Calm *** today');
+  });
+
+  it('is stopped at by Tab', async () => {
+    const { editor } = await open(create, field('select', '***'));
+    editor.commands.setTextSelection(1);
+    expect(goToBlank(editor, false, { insideFields: create === createDocumentEditor })).toBe(true);
+    expect(editor.state.selection.node?.attrs.key).toBe('x');
+  });
+});
+
+it('Tab selects *** in a text field of the old note editor, and skips a filled one', async () => {
+  const text = value => ({ ...field('text', value), attrs: { ...field('text').attrs, kind: 'text', key: value } });
+  const editor = createNoteEditor({ content: doc(p('b1', t('A '), text('Calm'), t(' B '), text('***'))) });
+  editor.commands.setTextSelection(1);
+  goToBlank(editor);
+  const { from, to } = editor.state.selection;
+  expect(editor.state.doc.textBetween(from, to)).toBe('***');
+  expect(editor.state.selection.$from.parent.attrs.key).toBe('***');
+  editor.destroy();
 });
 
 describe.each(chips)('the settings of a field in %s', (_name, create) => {
@@ -200,7 +319,7 @@ describe('a field without a default', () => {
     expect(editor.getJSON()).toEqual(before);
     await look(settings => {
       const kind = settings.querySelector('select');
-      kind.value = 'multiselect';
+      kind.value = 'text';
       kind.dispatchEvent(new Event('change'));
     });
     expect(defaultOf(editor, 'x')).toBe('***');

@@ -1,7 +1,7 @@
 # @emedscribe/editor
 
 Shared TipTap 2 (Vue 3) note/template editor for eMedScribe. Consumed by
-`emedscribe-chrome-extension` and `emedscribe-admin-portal`; the design lives in
+`emedscribe-chrome-extension`, `emedscribe-admin-portal` and `emedscribe-web`; the design lives in
 `docs/NOTE_EDITOR_ARCHITECTURE.md` / `docs/NOTE_EDITOR_IMPLEMENTATION_PLAN.md`
 (committed in the backend, extension, and admin-portal repos).
 
@@ -106,6 +106,52 @@ options, default). Duplicating a template = POST the same `template_content`
 verbatim — blockIds are preserved, which is what powers §2.7 cross-template
 block matching.
 
+## The document editor
+
+`@emedscribe/editor/document` is the Word-like editor: headings, lists, tables, fonts, colors, and fields of five kinds
+(text, select, multiselect, checkbox, date). The editors above don't import it and don't change with it. It needs more
+packages, which are optional peer dependencies, so an app that uses it installs them itself:
+
+```bash
+npm install @lucide/vue "@tiptap/extension-color@^2.27.2" "@tiptap/extension-font-family@^2.27.2" "@tiptap/extension-table@^2.27.2" "@tiptap/extension-table-cell@^2.27.2" "@tiptap/extension-table-header@^2.27.2" "@tiptap/extension-table-row@^2.27.2" "@tiptap/extension-text-align@^2.27.2" "@tiptap/extension-text-style@^2.27.2" "@tiptap/extension-underline@^2.27.2"
+```
+
+```js
+import { EditorContent } from '@tiptap/vue-3';
+import {
+  DocumentToolbar, createDocumentEditor, countBlanks, goToBlank, toDocumentHtml, toDocumentText,
+} from '@emedscribe/editor/document';
+import '@emedscribe/editor/styles.css';
+import '@emedscribe/editor/document.css'; // after styles.css
+
+const editor = createDocumentEditor({
+  mode: 'note',                // 'template' sets fields up instead of filling them
+  content: note.note_document,
+  template: template.template_content, // optional: lets removed sections be added back
+  phrases: () => store.dotPhrases,
+});
+```
+
+```html
+<DocumentToolbar :editor="editor" />
+<div class="emeds-document"><EditorContent :editor="editor" /></div>
+```
+
+- **Blank fields** are empty or hold `***`. `countBlanks(doc)` counts them, `goToBlank(editor)` (Tab) goes to the next.
+  A checkbox holds `☑` or `☐`, a date `MM/DD/YYYY`.
+- **Copying out:** `toDocumentHtml` and `toDocumentText` for a Copy button. Ctrl+C also writes blank fields as `***`, and
+  they are fields again when pasted into the editor.
+- **Sections** are a level 2 or 3 heading with everything up to the next heading of the same or a higher level. Nothing
+  about them is stored. The commands are `removeSection`, `moveSection(-1 | 1)`, `addSection(id)` and `newSection`.
+  A section counts as removed when none of its template's blocks is left, and comes back with the same `blockId`s:
+  follow-ups match a note to its template by them.
+- **Keyboard:** Tab to the next blank, Enter or Space to open a dropdown, checkbox or date, Alt+Shift+↑/↓ to move a
+  section, Alt+F10 to the toolbar.
+- **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a
+  `source` mark: `{ id, kind }`. Editing the text removes it.
+
+Try it with a made-up patient: `npm run demo`, http://localhost:5180.
+
 ## Document construction lives in the backend
 
 Building a document — instantiating a template with values, and the follow-up
@@ -122,7 +168,8 @@ applies it live while a user works a dropdown. Its server-side twin is
 
 ```bash
 npm install
-npm test        # vitest — pure-JSON core suite
+npm test        # vitest
+npm run demo    # the document editor with a made-up patient
 ```
 
 Release: bump `version` in package.json, commit, `git tag v0.x.y`, push the

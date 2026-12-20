@@ -160,6 +160,13 @@ const editor = createDocumentEditor({
   section, Alt+F10 to the toolbar.
 - **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a
   `source` mark: `{ id, kind }`. Editing the text removes it, and a copy keeps it only when it is the whole statement.
+  - `editor.on('source', source => …)`: `{ id, kind }` when the cursor moves into a statement or field with a source
+    (by mouse or keyboard; a click on a dropdown, checkbox or date counts too), `null` when it moves out. Emitted only
+    on a change. A statement's source wins over its field's.
+  - `sourceAt(editor.state)`: the same, read when needed.
+  - `selectSource(editor, id)`: focuses the editor, selects the first statement or field with that source and scrolls
+    to it. `false` when the note has no such id, as for a source pasted from another note. Call it from a button, so
+    it works with the keyboard.
 
 Try it with a made-up patient: `npm run demo`, http://localhost:5180.
 

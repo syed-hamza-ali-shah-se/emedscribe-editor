@@ -110,6 +110,31 @@ describe('copying out', () => {
     expect(tagCount(html)).toBe(3);
     expect(html).not.toMatch(/onerror|onclick|url\(|expression\(|background:/);
   });
+
+  it.each(['transparent', 'TRANSPARENT', 'rgba(0, 0, 0, 0)', '#fff0', '#ffffff00'])('drops an invisible text colour: %s', color => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it('keeps white text, for shaded cells', () => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: '#ffffff' }))))).toContain('<span style="color:#ffffff">x</span>');
+  });
+
+  it.each(['0pt', '0px', '5pt', '73pt', '200px', '10em', '1000%'])('drops a font size outside 6 to 72 points: %s', fontSize => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontSize }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it.each(['6pt', '8pt', '10.5pt', '24pt', '72pt', '15px', '1.5em', '120%'])('keeps a font size from the toolbar or Word: %s', fontSize => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontSize }))))).toContain(`<span style="font-size:${fontSize}">x</span>`);
+  });
+
+  it('drops a style value too long to be real', () => {
+    const fontFamily = `${'Arial, '.repeat(20)}sans-serif`;
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontFamily }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it.each([4, 0, 'constructor', '__proto__', undefined])('writes an unknown heading level %s at body size', level => {
+    expect(toDocumentHtml(doc({ type: 'heading', attrs: { level }, content: [t('x')] }))).toContain('<span style="font-size:11pt">x</span>');
+  });
 });
 
 describe('document editor', () => {

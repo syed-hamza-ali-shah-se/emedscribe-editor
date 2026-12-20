@@ -137,18 +137,25 @@ const editor = createDocumentEditor({
 <div class="emeds-document"><EditorContent :editor="editor" /></div>
 ```
 
-- **Blank fields** are empty or hold `***`. `countBlanks(doc)` counts them, `goToBlank(editor)` (Tab) goes to the next.
-  A checkbox holds `☑` or `☐`, a date `MM/DD/YYYY`.
+- **One editor per note.** Destroy it and create a new one for the next note. Never `setContent` another patient's note:
+  Undo would bring the first one back. `setContent` on the same note keeps the ids and sources it loads.
+- **Content it doesn't know** (a newer document format) makes `createDocumentEditor` and `setContent` throw. Catch it, say
+  that the note can't be opened here, and don't save. Don't pass `onContentError` unless it throws too: the editor would
+  then open empty, and autosave would put that over the note.
+- **Blank fields** are empty or hold `***`. New fields, and fields whose default is emptied, get `***` as default, or the
+  server would fill an unanswered dropdown with its first choice. `countBlanks(doc)` counts them, `goToBlank(editor)`
+  (Tab) goes to the next. A checkbox holds `☑` or `☐`, a date `MM/DD/YYYY`.
 - **Copying out:** `toDocumentHtml` and `toDocumentText` for a Copy button. Ctrl+C also writes blank fields as `***`, and
   they are fields again when pasted into the editor.
 - **Sections** are a level 2 or 3 heading with everything up to the next heading of the same or a higher level. Nothing
   about them is stored. The commands are `removeSection`, `moveSection(-1 | 1)`, `addSection(id)` and `newSection`.
-  A section counts as removed when none of its template's blocks is left, and comes back with the same `blockId`s:
-  follow-ups match a note to its template by them.
+  A section counts as removed when none of its template's blocks is left with text or a field, and comes back with the
+  same `blockId`s: follow-ups match a note to its template by them. When a line is split, its id goes to the part with
+  more of its fields or, without fields, more of its text.
 - **Keyboard:** Tab to the next blank, Enter or Space to open a dropdown, checkbox or date, Alt+Shift+↑/↓ to move a
   section, Alt+F10 to the toolbar.
 - **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a
-  `source` mark: `{ id, kind }`. Editing the text removes it.
+  `source` mark: `{ id, kind }`. Editing the text removes it, and a copy keeps it only when it is the whole statement.
 
 Try it with a made-up patient: `npm run demo`, http://localhost:5180.
 

@@ -49,12 +49,14 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
 
 /**
  * A Word-like editor. `mode` is 'note', where fields hold values, or 'template', where they are set up. `template` is
- * the document a note was made from: its sections can be added back once they are removed.
+ * the document a note was made from: its sections can be added back once they are removed. Throws when the content has
+ * parts this editor doesn't know: TipTap would open an empty document, and saving that would lose the note.
  */
 export function createDocumentEditor({ content = null, mode, template, phrases, variables, ...editorOptions } = {}) {
   return new Editor({
-    content: normalizeNewlines(content),
+    content: content?.content?.length === 0 ? null : normalizeNewlines(content), // the server's document without a template
     extensions: documentExtensions({ mode, template, phrases, variables }),
+    enableContentCheck: true,
     ...editorOptions,
   });
 }

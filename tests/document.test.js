@@ -610,7 +610,27 @@ describe('sections', () => {
   });
 });
 
-describe('opening older content', () => {
+describe('opening content', () => {
+  const unknown = {
+    'a block': doc(p('b1', t('x')), { type: 'image', attrs: { src: 'x' } }),
+    'a mark': doc(p('b1', { ...t('x'), marks: [{ type: 'link', attrs: { href: 'x' } }] })),
+    'a nesting': doc(p('b1', p('b2', t('x')))),
+  };
+
+  it.each(Object.entries(unknown))('throws for %s it does not know, instead of showing an empty note', (_name, content) => {
+    expect(() => createDocumentEditor({ content })).toThrow('Invalid JSON content');
+    const editor = createDocumentEditor({ content: doc(p('b1', t('kept'))) });
+    expect(() => editor.commands.setContent(content)).toThrow('Invalid JSON content');
+    expect(editor.getText()).toBe('kept');
+    editor.destroy();
+  });
+
+  it.each([['nothing', null], ['no blocks', doc()], ['an empty line', doc(p('b1'))]])('opens %s as an empty document', (_name, content) => {
+    const editor = createDocumentEditor({ content });
+    expect(editor.getJSON().content.map(node => node.type)).toEqual(['paragraph']);
+    editor.destroy();
+  });
+
   it('turns a newline inside text into a line break', () => {
     const editor = createDocumentEditor({ content: doc(p('b1', t('a\nb'))) });
     expect(editor.getJSON().content[0].content.map(node => node.type)).toEqual(['text', 'hardBreak', 'text']);

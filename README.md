@@ -171,11 +171,14 @@ const editor = createDocumentEditor({
   `{ parts: [{ text, source }] }` when its statements have different sources. Fields are found by key, as the server
   writes them: fields have no id of their own, and every field with that key is filled. One call is one Undo step,
   and the sources it writes stay on. Only a blank field (empty or `***`) is filled: text in it, the doctor's or an earlier
-  fill's, is never replaced, so it is safe to call again with every answer so far. A field the doctor or Undo
-  emptied is blank again, so send each answer once. No value (`''`, `null`, `[]`) leaves the field as it is. A dropdown
-  takes a choice or a list: the template's choices in its order, then any other text, joined by `, `; its source is
-  always the field's, never a mark (a mark closes the menu). A checkbox takes `true` or `false`, a date `MM/DD/YYYY`.
-  Returns the keys `filled`, `kept` (the field has text) and `rejected` (the field can't hold the value; it stays blank).
+  fill's, is never replaced, so it is safe to call again with every answer so far. Nor is a field the doctor is in: the
+  cursor is in or right after it, it is selected, or its menu is open. Nothing is filled in a template or in an editor
+  that can't be edited (`setEditable(false)`, as for a tab that lost the note). A field the doctor or Undo emptied is
+  blank again, so send each answer once. No value (`''`, `null`, `[]`) leaves the field as it is. A dropdown takes a
+  choice or a list of strings or numbers: the template's choices in its order, then any other text, joined by `, `; its
+  source is always the field's, never a mark (a mark closes the menu). A checkbox takes `true` or `false`, a date a real
+  `MM/DD/YYYY`. Returns each key in one list: `filled` (at least one of its fields was), `rejected` (a blank field can't
+  hold the value; it stays blank) or `kept` (its fields have text, the doctor is in them, or nothing can be filled).
 - **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
   the document is opened, and the next save leaves it out.
 

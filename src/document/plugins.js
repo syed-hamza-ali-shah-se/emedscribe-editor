@@ -132,9 +132,11 @@ export const SourceFocus = Extension.create({
           };
           view.dom.addEventListener('click', onClick, true);
           return {
-            update({ state }) {
+            update({ state }, prev) {
               const source = sourceAt(state);
-              if (sameSource(source, atCursor)) return;
+              // After a click on a field the cursor's source may be unchanged, yet it is the one to show again.
+              const moved = prev.doc === state.doc && !prev.selection.eq(state.selection);
+              if (sameSource(source, atCursor) && !moved) return;
               atCursor = source;
               emit(source);
             },

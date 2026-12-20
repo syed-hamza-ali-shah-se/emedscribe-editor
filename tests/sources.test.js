@@ -69,6 +69,16 @@ describe('the source under the cursor', () => {
     expect(seen).toEqual(['r2', null, 'r2', null]);
   });
 
+  it('is the cursor\'s again when the cursor moves after a click on a field', async () => {
+    const { editor, seen } = await mount(note());
+    editor.commands.setTextSelection(caretAfter(editor, 'Fell'));
+    editor.view.dom.querySelector('[data-variable-key=lungs]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    editor.commands.setTextSelection(caretAfter(editor, 'Fell at'));
+    editor.view.dom.querySelector('[data-variable-key=lungs]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    editor.commands.setTextSelection(caretAfter(editor, 'Plain'));
+    expect(seen).toEqual(['r1', 'r2', 'r1', 'r2', null]);
+  });
+
   it('comes off with an edit, and so does the event\'s', async () => {
     const { editor, seen } = await mount(note());
     editor.commands.setTextSelection(caretAfter(editor, 'Fell'));
@@ -169,7 +179,7 @@ describe('fillFields', () => {
     const editor = open();
     editor.commands.setTextSelection(fieldAt(editor, 'course') + 1);
     editor.commands.insertContent('Mine');
-    expect(fillFields(editor, { course: answers.course }).kept).toEqual(['course']);
+    expect(fillFields(editor, { course: answers.course })).toEqual({ filled: ['course'], rejected: [], kept: [] });
     expect(fields(editor)[0].text).toBe('Mine');
     expect(fields(editor)[5].marks).toEqual(['r1', 'r2', 'r2']);
     editor.destroy();
@@ -180,6 +190,11 @@ describe('fillFields', () => {
     ['checkbox', [], { value: 'yes' }],
     ['date', [], { value: 'last week' }],
     ['select', ['A'], { parts: [{ text: 'A', source: r1 }] }],
+    ['select', ['A'], { value: { name: 'A' } }],
+    ['select', ['A'], { value: false }],
+    ['select', ['A'], { value: ['A', null] }],
+    ['date', [], { value: '13/45/2025' }],
+    ['date', [], { value: '02/30/2025' }],
   ])('leaves a %s blank when it can\'t hold the value', (kind, options, answer) => {
     const editor = createDocumentEditor({ content: doc(p('b1', field('x', { kind, options }, t(BLANK)))) });
     const result = fillFields(editor, { x: answer });
@@ -197,6 +212,99 @@ describe('fillFields', () => {
     editor.commands.setTextSelection(caretAfter(editor, 'Clear'));
     editor.view.dispatch(editor.state.tr.insertText('!'));
     expect(fields(editor)[1].source).toBeNull();
+    editor.destroy();
+  });
+});
+
+describe('fillFields and the doctor', () => {
+  const blank = (key, attrs = {}) => field(key, attrs, t(BLANK));
+  const textOf = (editor, key) => editor.state.doc.nodeAt(fieldAt(editor, key)).textContent;
+
+  it('counts a key with text and a bad value as kept, and a key as filled when one of its fields was', () => {
+    const editor = createDocumentEditor({ content: doc(
+      p('b1', field('d', { kind: 'date' }, t('01/02/2025')), t(' '), blank('x'), t(' '), field('x', {}, t('Mine'))),
+    ) });
+    expect(fillFields(editor, { d: { value: 'soon' }, x: { value: 'AI' } })).toEqual({ filled: ['x'], rejected: [], kept: ['d'] });
+    editor.destroy();
+  });
+
+  it('turns \\r\\n and \\r into line breaks', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', t('A '), blank('x'), t(' '), blank('y'))) });
+    fillFields(editor, { x: { value: 'one\r\ntwo\rthree' }, y: { parts: [{ text: 'a\r\nb', source: r1 }] } });
+    expect(toDocumentText(editor.getJSON())).toBe('A one\ntwo\nthree a\nb');
+    expect(editor.getJSON().content[0].content[1].content.map(node => node.type)).toEqual(['text', 'hardBreak', 'text', 'hardBreak', 'text']);
+    editor.destroy();
+  });
+
+  it('doesn\'t fill an empty field with the cursor in it, or a selected one', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', t('A '), field('x'), t(' B '), blank('y', { kind: 'select', options: ['Clear'] }), t(' C'))) });
+    editor.commands.setTextSelection(fieldAt(editor, 'x') + 1);
+    expect(fillFields(editor, { x: { value: 'AI' } })).toEqual({ filled: [], rejected: [], kept: ['x'] });
+    editor.commands.insertContent('typed');
+    expect(textOf(editor, 'x')).toBe('typed');
+    editor.commands.setNodeSelection(fieldAt(editor, 'y'));
+    expect(fillFields(editor, { y: { value: 'Clear' } }).kept).toEqual(['y']);
+    editor.commands.setTextSelection(caretAfter(editor, ' C'));
+    expect(fillFields(editor, { y: { value: 'Clear' } }).filled).toEqual(['y']);
+    editor.destroy();
+  });
+
+  it('doesn\'t fill a dropdown whose menu is open', async () => {
+    const { editor } = await mount(doc(p('b1', t('Lungs: '), blank('lungs', { kind: 'select', options: ['Clear', 'Wheezes'] })), p('b2', t('End'))));
+    editor.commands.setTextSelection(caretAfter(editor, 'End'));
+    const trigger = editor.view.dom.querySelector('[data-variable-key=lungs]');
+    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(fillFields(editor, { lungs: { value: 'Clear', source: r1 } }).kept).toEqual(['lungs']);
+    const custom = document.querySelector('.emeds-picker-popover input');
+    custom.value = 'rhonchi';
+    custom.dispatchEvent(new Event('input'));
+    document.querySelector('.emeds-picker-done').click();
+    await nextTick();
+    expect(textOf(editor, 'lungs')).toBe('rhonchi');
+    expect(fillFields(editor, { lungs: { value: 'Clear' } }).kept).toEqual(['lungs']);
+  });
+
+  it.each([
+    ['a note the doctor can\'t edit', () => createDocumentEditor({ content: doc(p('b1', blank('x'))), editable: false })],
+    ['a template', () => createDocumentEditor({ content: doc(p('b1', blank('x'))), mode: 'template' })],
+  ])('fills nothing in %s', (_name, create) => {
+    const editor = create();
+    let updates = 0;
+    editor.on('update', () => { updates += 1; });
+    expect(fillFields(editor, { x: { value: 'AI' } })).toEqual({ filled: [], rejected: [], kept: ['x'] });
+    expect(updates).toBe(0);
+    expect(editor.state.doc.textContent).toBe(BLANK);
+    editor.destroy();
+  });
+
+  it('keeps the source it writes over a stale one with the same id', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', field('x', { source: r1 }, t(BLANK)))) });
+    fillFields(editor, { x: { value: 'AI', source: r1 } });
+    expect(editor.getJSON().content[0].content[0].attrs.source).toEqual(r1);
+    editor.destroy();
+  });
+
+  it('is not joined to the doctor emptying the field just before', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', t('A '), field('x', {}, t('old')), t(' B'))) });
+    const at = fieldAt(editor, 'x');
+    editor.view.dispatch(editor.state.tr.delete(at + 1, at + 4));
+    editor.commands.setTextSelection(caretAfter(editor, ' B'));
+    fillFields(editor, { x: { value: 'AI' } });
+    editor.commands.undo();
+    expect(textOf(editor, 'x')).toBe('');
+    editor.commands.undo();
+    expect(textOf(editor, 'x')).toBe('old');
+    editor.destroy();
+  });
+
+  it('is not joined to typing right after it', () => {
+    const editor = createDocumentEditor({ content: doc(p('b1', t('A '), blank('x'), t(' B'))) });
+    fillFields(editor, { x: { value: 'AI' } });
+    editor.view.dispatch(editor.state.tr.insertText('!', fieldAt(editor, 'x') + 3));
+    expect(textOf(editor, 'x')).toBe('AI!');
+    editor.commands.undo();
+    expect(textOf(editor, 'x')).toBe('AI');
     editor.destroy();
   });
 });

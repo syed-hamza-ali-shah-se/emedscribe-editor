@@ -439,6 +439,174 @@ describe('a block id when its line is split or joined', () => {
     editor.destroy();
   });
 
+  describe('when lines are moved or copied', () => {
+    const hr = { ...field('hr'), content: [t('70')] };
+    const note = () => [p('top', t('Lungs clear')), p('b1', t('BP '), bp()), p('b2', t('Pulse '), hr), p('end', t('end'))];
+    const clipboardEvent = (type, data) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      event.clipboardData = {
+        clearData: () => Object.keys(data).forEach(key => delete data[key]),
+        setData: (key, value) => { data[key] = value; },
+        getData: key => data[key] || '',
+        files: [],
+      };
+      return event;
+    };
+    const take = (editor, type, from, to) => {
+      const data = {};
+      const start = caretAfter(editor, from) - from.length;
+      editor.commands.setTextSelection({ from: start, to: caretAfter(editor, to) + (/\d$/.test(to) ? 1 : 0) });
+      editor.view.dom.dispatchEvent(clipboardEvent(type, data));
+      return data;
+    };
+    const put = (editor, data) => editor.view.dom.dispatchEvent(clipboardEvent('paste', data));
+    const newLine = editor => { at(editor, 'end', 3); enter(editor); };
+    const lines = editor => editor.getJSON().content.map(node => [node.attrs.blockId, toDocumentText(doc(node))]);
+    const known = editor => lines(editor).filter(([id]) => /^(top|b\d|end)$/.test(id));
+
+    it.each([
+      ['a line with the step to the next one, in front of another', editor => {
+        const data = {};
+        editor.commands.setTextSelection({ from: caretAfter(editor, 'BP ') - 3, to: caretAfter(editor, 'Pulse ') - 6 });
+        editor.view.dom.dispatchEvent(clipboardEvent('cut', data));
+        at(editor, 'end');
+        put(editor, data);
+      }, ['top', 'b2', 'b1', 'end']],
+      ['two lines, in front of an earlier one', editor => {
+        const data = take(editor, 'cut', 'BP ', '70');
+        at(editor, 'Lungs clear');
+        put(editor, data);
+      }, ['b1', 'b2', 'end'], 'Pulse 70Lungs clear'],
+      ['two lines with the step to the next one, in front of an earlier one', editor => {
+        const data = {};
+        editor.commands.setTextSelection({ from: caretAfter(editor, 'BP ') - 3, to: caretAfter(editor, 'end') - 3 });
+        editor.view.dom.dispatchEvent(clipboardEvent('cut', data));
+        at(editor, 'Lungs clear');
+        put(editor, data);
+      }, ['b1', 'b2', 'top', 'end']],
+      ['the text of a line, on a new line', editor => {
+        const data = take(editor, 'cut', 'BP ', '120/80');
+        newLine(editor);
+        put(editor, data);
+      }, ['top', 'b2', 'end', 'b1']],
+      ['only the field, on a new line', editor => {
+        const data = {};
+        editor.commands.setNodeSelection(caretAfter(editor, 'BP '));
+        editor.view.dom.dispatchEvent(clipboardEvent('cut', data));
+        newLine(editor);
+        put(editor, data);
+      }, ['top', 'b2', 'end', 'b1']],
+      ['a copy, after which the original is deleted', editor => {
+        const data = take(editor, 'copy', 'BP ', '120/80');
+        newLine(editor);
+        put(editor, data);
+        const first = editor.state.doc.child(0).nodeSize;
+        editor.view.dispatch(editor.state.tr.delete(first, first + editor.state.doc.child(1).nodeSize));
+      }, ['top', 'b2', 'end', 'b1']],
+    ])('follows its field: %s', (_name, move, expected, pulse = 'Pulse 70') => {
+      const editor = open(...note());
+      const before = editor.getJSON();
+      move(editor);
+      expect(known(editor).map(([id]) => id)).toEqual(expected);
+      const text = Object.fromEntries(lines(editor));
+      expect([text.b1, text.b2, text.end]).toEqual([expect.stringMatching(/120\/80$/), pulse, 'end']);
+      unique(editor);
+      while (editor.can().undo()) editor.commands.undo();
+      expect(editor.getJSON()).toEqual(before);
+      editor.destroy();
+    });
+
+    it('is back with one Undo of the paste', () => {
+      const editor = open(...note());
+      const data = take(editor, 'cut', 'BP ', '70');
+      const cut = editor.getJSON();
+      at(editor, 'Lungs clear');
+      put(editor, data);
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(cut);
+      editor.destroy();
+    });
+
+    it.each([['above', 'Lungs clear'], ['below', 'end']])('is not taken by a copy %s the original, also when that is edited', (_name, target) => {
+      const editor = open(...note());
+      const data = take(editor, 'copy', 'BP ', '70');
+      at(editor, target);
+      put(editor, data);
+      const originals = () => known(editor).map(([id]) => id);
+      expect(originals()).toEqual(['top', 'b1', 'b2', 'end']);
+      const index = idsOf(editor).indexOf('b1');
+      let pos = 0;
+      for (let i = 0; i < index; i += 1) pos += editor.state.doc.child(i).nodeSize;
+      editor.view.dispatch(editor.state.tr.insertText('Today ', pos + 1));
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(pos + 10, null, { ...editor.state.doc.nodeAt(pos + 10).attrs, label: 'BP' }));
+      expect(originals()).toEqual(['top', 'b1', 'b2', 'end']);
+      expect(idsOf(editor).indexOf('b1')).toBe(index);
+      unique(editor);
+      editor.destroy();
+    });
+
+    it('is the right one when several lines have the same field', () => {
+      const editor = open(p('b1', t('First '), bp('1')), p('b2', t('Second '), bp('2')), p('b3', t('Third '), bp('3')), p('end', t('end')));
+      const data = take(editor, 'cut', 'First ', '1');
+      newLine(editor);
+      put(editor, data);
+      expect(known(editor)).toEqual([['b2', 'Second 2'], ['b3', 'Third 3'], ['end', 'end'], ['b1', 'First 1']]);
+      editor.destroy();
+    });
+
+    it('does not go to text, or to a field the note did not have', () => {
+      const editor = open(...note());
+      take(editor, 'cut', 'BP ', '120/80');
+      newLine(editor);
+      paste(editor, '<p>BP 110/70</p><p>Temp <span data-variable-key="temp" data-variable-kind="text">98</span></p>');
+      expect(known(editor)).toEqual([['top', 'Lungs clear'], ['b1', ''], ['b2', 'Pulse 70'], ['end', 'end']]);
+      unique(editor);
+      editor.destroy();
+    });
+
+    it('does not stay on a pasted line when the text of its own line joined another', () => {
+      const editor = open(p('b1', t('Vitals')), p('b2', t('Pulse '), hr), h(2, 'h1', t('Meds')), p('end', t('end')));
+      const data = take(editor, 'cut', 'Vitals', '70');
+      at(editor, 'Meds');
+      put(editor, data);
+      expect(lines(editor).filter(([id]) => id === 'b2' || id === 'h1')).toEqual([['b2', 'Pulse 70Meds']]);
+      unique(editor);
+      editor.destroy();
+    });
+
+    it('is known after setContent too', () => {
+      const editor = open(p('x', t('x')));
+      editor.commands.setContent(doc(...note()));
+      const data = take(editor, 'cut', 'BP ', '120/80');
+      newLine(editor);
+      put(editor, data);
+      expect(known(editor).at(-1)).toEqual(['b1', 'BP 120/80']);
+      editor.destroy();
+    });
+
+    it('comes back when two lines are joined and split again', () => {
+      const blocks = note();
+      blocks[1].content.push(t(' mmHg')); // right after a text field, Enter is a line break in its value
+      const editor = open(...blocks);
+      at(editor, 'Pulse ');
+      backspace(editor);
+      expect(known(editor).map(([id]) => id)).toEqual(['top', 'b1', 'end']);
+      enter(editor);
+      expect(known(editor)).toEqual(blocks.map(line => [line.attrs.blockId, toDocumentText(doc(line))]));
+      editor.destroy();
+    });
+
+    it('comes back when a list is made over a heading and lines, and undone by button', () => {
+      const editor = open(h(2, 'h1', t('Exam '), bp()), p('b2', t('Pulse '), hr), p('end', t('end')));
+      const all = () => editor.chain().setTextSelection({ from: caretAfter(editor, 'Exam '), to: caretAfter(editor, 'Pulse ') });
+      all().toggleBulletList().run();
+      all().toggleBulletList().run();
+      expect(known(editor).length + lines(editor).filter(([id]) => id === 'h1').length).toBe(3);
+      expect(Object.fromEntries(lines(editor))).toMatchObject({ h1: 'Exam 120/80', b2: 'Pulse 70' });
+      editor.destroy();
+    });
+  });
+
   it('is the loaded one after setContent', () => {
     const editor = open(p('b1', t('one')), p('b2', t('two')));
     editor.commands.setContent(doc(p('b2', t('one')), p('b3', t('two')), p('b1', t('three'))));
@@ -585,6 +753,14 @@ describe('sections', () => {
     expect(sectionMenu(editor).missing).toEqual([]);
     editor.commands.undo();
     expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it('keeps the ids of one the note was opened without, also when another line had the same field', () => {
+    const editor = createDocumentEditor({ content: doc(h(2, 'a', t('Course')), p('own', field('exam'))), template: TEMPLATE });
+    editor.view.dispatch(editor.state.tr.delete(editor.state.doc.child(0).nodeSize, editor.state.doc.content.size));
+    editor.commands.addSection('b');
+    expect(idsOf(editor)).toEqual(['a', 'b', 'b1']);
     editor.destroy();
   });
 

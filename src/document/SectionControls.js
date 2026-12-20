@@ -4,6 +4,7 @@ import { Fragment } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { blankSection, missingSections, neighbourOf, placeFor, sectionAt, sectionsOf } from './sections.js';
+import { ADDED_BLOCKS } from './transactions.js';
 
 /** The document position before the top-level block at `index`. */
 function positionOf(doc, index) {
@@ -108,7 +109,7 @@ export const SectionControls = Extension.create({
           const start = tr.steps.length;
           const pos = positionOf(doc, placeFor(json, template, id));
           const section = Fragment.fromJSON(state.schema, blankSection(template, id));
-          closeHistory(tr).insert(pos, section);
+          closeHistory(tr).insert(pos, section).setMeta(ADDED_BLOCKS, section);
           tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1)));
 
           // An empty heading or line that was left of it has the same id.

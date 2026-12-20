@@ -14,7 +14,8 @@ function keysIn(block) {
 }
 
 /**
- * Adds which lines hold which field, `homes: key -> the ids of its lines`, and the ids the template gave, `loaded`.
+ * Adds which lines hold which field, `homes: key -> the ids of its lines`, and every id present at load, the doctor's
+ * own earlier lines included, `loaded`.
  */
 function withHomes(state, blocks) {
   const homes = new Map(state?.homes);
@@ -76,11 +77,11 @@ function partsOf(oldDoc, newDoc, transactions, homes) {
 }
 
 /**
- * Block ids that stay with their text. Follow-ups match a note to its template by these ids: a field in a line that
- * lost its id is taken for the doctor's own text and keeps its old value. So the id goes to the block with the most of
- * the line's fields, also when they were cut and pasted, and without fields to the one with the most of its text.
- * Pasted fields don't take a block that still has text of a line the note was loaded with: a follow-up refreshes a field
- * in any of those lines, but would move that line to the field's place.
+ * Block ids that stay with their text. Follow-ups match a note to its template by these ids, so the id goes to the
+ * block with the most of the line's fields, also when they were cut and pasted, and without fields to the one with the
+ * most of its text. Pasted fields don't take a block that still has text or the id of a line that was there at load,
+ * the doctor's own earlier lines included: a follow-up would move that line to the field's place. Such a field does
+ * not take its old line's id along; whether its value is refreshed at a follow-up is decided by the server.
  */
 export const DocumentBlockId = BlockIdExtension.extend({
   addGlobalAttributes() {

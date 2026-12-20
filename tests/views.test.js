@@ -99,6 +99,10 @@ describe.each(pickers)('a dropdown in %s', (_name, create) => {
 
   it('leaves the focus and the selection alone when used by mouse', async () => {
     const { editor, other, options } = await openList('select', 1);
+    // Vue skips a listener attached in the millisecond its event started (e._vts <= invoker.attached), and the list's
+    // @click.stop was attached as it opened: a click in that same millisecond reached the document and closed it.
+    const opened = Date.now();
+    while (Date.now() === opened);
     const { selection } = editor.state;
     click(options[0], 1);
     await nextTick();

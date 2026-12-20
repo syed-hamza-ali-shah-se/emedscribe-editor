@@ -205,6 +205,127 @@ describe('block ids', () => {
   });
 });
 
+describe('a block id when its line is split or joined', () => {
+  const bp = (value = '120/80') => ({ ...field('bp'), content: value ? [t(value)] : [] });
+  const open = (...blocks) => createDocumentEditor({ content: doc(...blocks) });
+  const at = (editor, text, offset = 0) => editor.commands.setTextSelection(caretAfter(editor, text) - text.length + offset);
+  const enter = editor => editor.view.someProp('handleKeyDown', handle => handle(editor.view, new KeyboardEvent('keydown', { key: 'Enter' })));
+  const backspace = editor => editor.commands.joinBackward();
+  const paste = (editor, html) => editor.view.pasteHTML(html, new Event('paste'));
+  const lineOf = (editor, id) => editor.getJSON().content.filter(node => node.attrs.blockId === id).map(node => toDocumentText(doc(node)));
+  const unique = editor => {
+    const ids = idsOf(editor);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+  };
+
+  // [name, blocks, what the doctor does, the text of the line that has the id `b1` afterwards]
+  it.each([
+    ['text typed before it', [p('b1', t('BP '), bp())], editor => {
+      at(editor, 'BP ');
+      editor.view.dispatch(editor.state.tr.insertText('Today'));
+      enter(editor);
+    }, 'BP 120/80'],
+    ['Enter between label and field', [p('b1', t('Blood pressure, sitting '), bp())], editor => { at(editor, 'sitting ', 8); enter(editor); }, '120/80'],
+    ['Enter between label and blank field', [p('b1', t('Blood pressure '), bp(''))], editor => { at(editor, 'pressure ', 9); enter(editor); }, '***'],
+    ['Enter between a field and two more', [p('b1', bp(), t(' then '), bp(), bp())], editor => { at(editor, 'then '); enter(editor); }, 'then 120/80120/80'],
+    ['Enter between two fields', [p('b1', bp('1'), t(' and later '), bp('2'))], editor => { at(editor, 'later '); enter(editor); }, '1 and'],
+    ['Enter at the end', [p('b1', bp(), t(' mmHg'))], editor => { at(editor, 'mmHg', 4); enter(editor); }, '120/80 mmHg'],
+    ['Enter after the first word', [p('b1', t('No acute distress'))], editor => { at(editor, 'acute'); enter(editor); }, 'acute distress'],
+    ['Enter before the last word', [p('b1', t('No acute distress today'))], editor => { at(editor, 'today'); enter(editor); }, 'No acute distress'],
+    ['Enter in the middle', [p('b1', t('aabb'))], editor => { at(editor, 'bb'); enter(editor); }, 'aa'],
+    ['several lines pasted at its start', [p('b1', t('BP '), bp())], editor => { at(editor, 'BP '); paste(editor, '<p>one long line</p><p>two</p><p>three</p>'); }, 'threeBP 120/80'],
+    ['several lines with ids pasted at its start', [p('b1', t('BP '), bp()), p('b2', t('x'))], editor => {
+      at(editor, 'BP ');
+      paste(editor, '<p data-block-id="b2">one</p><p data-block-id="b3">two</p>');
+    }, 'twoBP 120/80'],
+    ['several lines pasted at its end', [p('b1', bp(), t(' mmHg'))], editor => { at(editor, 'mmHg', 4); paste(editor, '<p>, one</p><p>two</p>'); }, '120/80 mmHg, one'],
+    ['several lines pasted before its field', [h(2, 'b1', t('Exam '), bp())], editor => { at(editor, 'Exam ', 5); paste(editor, '<p>one</p><p>two</p>'); }, 'two120/80'],
+    ['Enter before the field of a heading', [h(2, 'b1', t('Exam '), bp())], editor => { at(editor, 'Exam ', 5); enter(editor); }, '120/80'],
+    ['a line through it', [p('b1', t('Blood pressure '), bp())], editor => { at(editor, 'pressure ', 9); editor.commands.setHorizontalRule(); }, '120/80'],
+    ['a table inserted in it', [p('b1', t('Blood pressure '), bp())], editor => { at(editor, 'pressure ', 9); editor.commands.insertTable({ rows: 1, cols: 1 }); }, '120/80'],
+    ['leaving a list in the middle', [{ type: 'bulletList', attrs: { blockId: 'b1' }, content: [item(t('General: fine')), item(), item(t('BP '), bp())] }], editor => {
+      editor.commands.setTextSelection(caretAfter(editor, 'fine') + 4);
+      enter(editor);
+    }, '- BP 120/80'],
+    ['being made a list item', [p('b0', t('General')), p('b1', t('BP '), bp())], editor => { editor.chain().selectAll().toggleBulletList().run(); }, '- General\n- BP 120/80'],
+    ['joining a longer line of the doctor\'s', [p('own', t('A long remark of the doctor. ')), p('b1', t('BP '), bp())], editor => { at(editor, 'BP '); backspace(editor); }, 'A long remark of the doctor. BP 120/80'],
+  ])('stays with the larger part: %s', (_name, blocks, edit, expected) => {
+    const editor = open(...blocks);
+    const before = editor.getJSON();
+    edit(editor);
+    expect(lineOf(editor, 'b1')).toEqual([expected]);
+    unique(editor);
+    const after = editor.getJSON();
+    while (editor.can().undo()) editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    while (editor.can().redo()) editor.commands.redo();
+    expect(editor.getJSON()).toEqual(after);
+    editor.destroy();
+  });
+
+  it('is undone with the split, in one step', () => {
+    const editor = open(p('b1', t('BP '), bp()));
+    const before = editor.getJSON();
+    at(editor, 'BP ', 3);
+    enter(editor);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    expect(editor.can().undo()).toBe(false);
+    editor.destroy();
+  });
+
+  it('is back where it was after Enter and Backspace', () => {
+    for (const word of ['No', 'acute', 'distress']) {
+      const editor = open(p('b1', t('No acute distress')));
+      at(editor, word);
+      enter(editor);
+      backspace(editor);
+      expect(idsOf(editor)).toEqual(['b1']);
+      editor.destroy();
+    }
+  });
+
+  it('comes back for every line when a list is made and undone by hand', () => {
+    const editor = open(p('b1', bp()), p('b2', bp(), bp()), p('b3', t('text')));
+    editor.chain().selectAll().toggleBulletList().run();
+    expect(idsOf(editor)).toEqual(['b2']);
+    editor.chain().setTextSelection({ from: 4, to: caretAfter(editor, 'text') }).toggleBulletList().run();
+    expect(idsOf(editor)).toEqual(['b1', 'b2', 'b3']);
+    editor.destroy();
+  });
+
+  it('is left alone in tables and in other lines', () => {
+    const editor = open(
+      { type: 'table', attrs: { blockId: 'table' }, content: [{ type: 'tableRow', content: [cell('tableCell', 'Walking')] }] },
+      p('b1', t('BP '), bp()), p('b2', t('end')),
+    );
+    at(editor, 'Walking', 4);
+    enter(editor);
+    expect(idsOf(editor)).toEqual(['table', 'b1', 'b2']);
+    at(editor, 'BP ', 3);
+    enter(editor);
+    expect([idsOf(editor)[0], ...idsOf(editor).slice(2)]).toEqual(['table', 'b1', 'b2']);
+    editor.destroy();
+  });
+
+  it('stays with a line when a copy of it is pasted above', () => {
+    const editor = open(p('b0', t('start')), p('b1', bp(), t(' first')));
+    at(editor, 'start', 5);
+    paste(editor, '<p>.</p><p data-block-id="b1">copy</p><p>end</p>');
+    expect(lineOf(editor, 'b1')).toEqual(['120/80 first']);
+    unique(editor);
+    editor.destroy();
+  });
+
+  it('is the loaded one after setContent', () => {
+    const editor = open(p('b1', t('one')), p('b2', t('two')));
+    editor.commands.setContent(doc(p('b2', t('one')), p('b3', t('two')), p('b1', t('three'))));
+    expect(idsOf(editor)).toEqual(['b2', 'b3', 'b1']);
+    editor.destroy();
+  });
+});
+
 describe('blank fields', () => {
   it('are found by Tab when the server filled them with ***', () => {
     const editor = createDocumentEditor({

@@ -1,0 +1,5 @@
+/** True for setContent. TipTap puts this flag on every one of them, as true or false, and on nothing else. */
+export const isLoad = transaction => transaction.getMeta('preventUpdate') !== undefined;
+
+/** A load and an Undo or Redo bring a document as it was: its ids and sources are already right. */
+export const restoresDocument = transaction => isLoad(transaction) || !!transaction.getMeta('history$');

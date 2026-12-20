@@ -18,6 +18,7 @@ import { DocumentBlockId } from './DocumentBlockId.js';
 import { DocumentClipboard } from './clipboard.js';
 import { SectionControls } from './SectionControls.js';
 import { DocumentTemplateVariable, DocumentVariable } from './DocumentVariable.js';
+import { BLANK } from './values.js';
 import { normalizeNewlines } from '../core/doc.js';
 
 export function documentExtensions({ mode = 'note', template = null, phrases = () => [], variables = () => [] } = {}) {
@@ -42,7 +43,7 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
     DocumentBlockId,
     DocumentClipboard,
     SectionControls.configure({ template }),
-    ...(isTemplate ? [VariableInsert.configure({ variables })] : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases })]),
+    ...(isTemplate ? [VariableInsert.configure({ variables, blank: BLANK })] : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases })]),
   ];
 }
 

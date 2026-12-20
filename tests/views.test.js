@@ -5,7 +5,7 @@ import { createApp, h, nextTick } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import { createNoteEditor } from '../src/createNoteEditor.js';
 import { createTemplateEditor } from '../src/createTemplateEditor.js';
-import { createDocumentEditor } from '../src/document/index.js';
+import { DocumentToolbar, createDocumentEditor } from '../src/document/index.js';
 import { doc, p, t } from './helpers.js';
 
 const field = (kind, value = '') => ({
@@ -138,6 +138,53 @@ describe.each(chips)('the settings of a field in %s', (_name, create) => {
     click(popup().querySelector('.emeds-picker-done'), 1);
     expect(document.activeElement).toBe(other);
     expect(editor.state.selection.from).toBe(selection.from);
+  });
+});
+
+describe('a field without a default', () => {
+  // The server writes an unanswered dropdown without a default as its first choice.
+  const variables = [{ key: 'lungs', kind: 'select', options: ['Clear', 'Wheezes'], default: '' }];
+  const defaultOf = (editor, key) => {
+    const { content } = editor.getJSON().content[0];
+    return content.find(node => node.attrs?.key === key).attrs.default;
+  };
+
+  it.each([
+    ['the old template editor', createTemplateEditor, '{{', ''],
+    ['the old template editor', createTemplateEditor, '/', ''],
+    ['the document editor', chips[1][1], '{{', '***'],
+    ['the document editor', chips[1][1], '/', '***'],
+  ])('gets the right one in %s after typing a trigger', async (_name, create, trigger, expected) => {
+    const { editor } = await open(options => create({ ...options, variables }), field('text'));
+    editor.commands.focus('end');
+    editor.commands.insertContent(` ${trigger}lun`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    document.querySelector('.emeds-dot-item').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(defaultOf(editor, 'lungs')).toBe(expected);
+  });
+
+  it.each([['the old template editor', createTemplateEditor, ''], ['the document editor', chips[1][1], '***']])(
+    'gets the right one when it is emptied in the settings of %s', async (_name, create, expected) => {
+      const node = field('select');
+      const { editor } = await open(create, { ...node, attrs: { ...node.attrs, default: 'Clear' } });
+      click(trigger(editor), 1);
+      await nextTick();
+      const input = popup().querySelector('[placeholder="Used when the value is empty"]');
+      input.value = ' ';
+      input.dispatchEvent(new Event('input'));
+      popup().querySelector('.emeds-picker-done').click();
+      expect(defaultOf(editor, 'x')).toBe(expected);
+    },
+  );
+
+  it('is inserted with *** from the toolbar', async () => {
+    const { editor } = await open(chips[1][1], field('text'));
+    editor.commands.focus('end');
+    const app = createApp({ render: () => h(DocumentToolbar, { editor, fields: variables }) });
+    app.mount(document.body.appendChild(document.createElement('div')));
+    [...document.querySelectorAll('.emeds-toolbar-list button')].find(button => button.textContent === 'lungs').click();
+    expect(defaultOf(editor, 'lungs')).toBe('***');
+    app.unmount();
   });
 });
 

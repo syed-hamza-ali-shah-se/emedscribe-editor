@@ -49,14 +49,14 @@ export function filterVariableItems(variables, query) {
   return items;
 }
 
-function variableNodeFor(item) {
+function variableNodeFor(item, blank) {
   return {
     type: 'variable',
     attrs: {
       key: item.key,
       kind: item.kind || 'text',
       options: item.options || [],
-      default: item.default || '',
+      default: item.default || blank,
       label: item.label || null,
       ...(item.instruction ? { instruction: item.instruction } : {}),
     },
@@ -89,6 +89,7 @@ export const VariableInsert = Extension.create({
   addOptions() {
     return {
       variables: () => [],
+      blank: '', // the default of a field that has none
     };
   },
 
@@ -100,7 +101,7 @@ export const VariableInsert = Extension.create({
     };
 
     const command = ({ editor, range, props }) => {
-      editor.chain().focus().insertContentAt(range, variableNodeFor(props)).run();
+      editor.chain().focus().insertContentAt(range, variableNodeFor(props, this.options.blank)).run();
     };
 
     // Two triggers, same behavior. Suggestion only fires when the trigger

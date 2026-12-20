@@ -147,7 +147,7 @@ function commit() {
     key,
     kind: draft.kind,
     options: hasOptions.value ? [...draft.options] : [],
-    default: draft.default.trim(),
+    default: draft.default.trim() || props.extension.options?.blank || '',
     label: draft.label.trim() || null,
     ...(withInstruction ? { instruction: draft.instruction.trim() || null } : {}),
   });

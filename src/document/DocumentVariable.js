@@ -46,7 +46,13 @@ export const DocumentVariable = VariableNode.extend({
   marks: '_',
 
   addOptions() {
-    return { kinds: FIELD_KINDS, instructions: true, blank: BLANK };
+    // Every dropdown takes several choices, so one is offered; a field that is 'multiselect' still shows as it is.
+    return {
+      kinds: FIELD_KINDS.filter(kind => kind !== 'multiselect'),
+      kindLabels: { select: 'Dropdown' },
+      instructions: true,
+      blank: BLANK,
+    };
   },
 
   addAttributes() {

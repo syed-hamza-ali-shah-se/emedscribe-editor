@@ -33,7 +33,7 @@
       <div class="emeds-inspector-row">
         <label class="emeds-inspector-label">Kind</label>
         <select v-model="draft.kind" :disabled="readOnly" class="emeds-inspector-input">
-          <option v-for="kind in kinds" :key="kind" :value="kind">{{ KIND_LABELS[kind] }}</option>
+          <option v-for="kind in kinds" :key="kind" :value="kind">{{ labels[kind] }}</option>
         </select>
       </div>
 
@@ -100,7 +100,10 @@ const KIND_LABELS = {
 
 const props = defineProps(nodeViewProps);
 
-const kinds = props.extension.options?.kinds || ['text', 'select', 'multiselect'];
+const labels = { ...KIND_LABELS, ...props.extension.options?.kindLabels };
+const offeredKinds = props.extension.options?.kinds || ['text', 'select', 'multiselect'];
+// A kind no longer offered still shows on the field that has it.
+const kinds = computed(() => (offeredKinds.includes(props.node.attrs.kind) ? offeredKinds : [...offeredKinds, props.node.attrs.kind]));
 const withInstruction = props.extension.options?.instructions === true;
 
 const chip = ref(null);

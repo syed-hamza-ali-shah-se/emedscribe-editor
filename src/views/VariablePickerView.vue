@@ -21,7 +21,7 @@
       :style="popoverStyle"
       @click.stop
     >
-      <ul class="emeds-picker-options" role="listbox" :aria-multiselectable="!isSingle" :aria-label="node.attrs.label || node.attrs.key">
+      <ul class="emeds-picker-options" role="listbox" aria-multiselectable="true" :aria-label="node.attrs.label || node.attrs.key">
         <li
           v-for="opt in options"
           :key="opt"
@@ -98,28 +98,21 @@ const triggerLabel = computed(() =>
 // clobbered by the reactive round-trip of a commit.
 const customDraft = ref('');
 
-const isSingle = computed(() => props.node.attrs.kind === 'select');
-
 function commit(nextSelected) {
   const next = composeVariableValue(nextSelected, customDraft.value, options.value);
   if (next !== answer.value) writeVariableValue(props.editor, props.getPos, next);
 }
 
+// Every dropdown takes several choices and stays open while they are ticked, 'select' too, as in v0.9.0.
 function toggleOption(opt) {
-  if (isSingle.value) {
-    customDraft.value = '';
-    commit(selectedSet.value.has(opt) ? [] : [opt]);
-    finish();
-    return;
-  }
   const next = selectedSet.value.has(opt)
     ? parsed.value.selected.filter(o => o !== opt)
     : [...parsed.value.selected, opt];
-  commit(next); // popover stays open for multi-select
+  commit(next);
 }
 
 function commitCustom() {
-  commit(isSingle.value && customDraft.value.trim() ? [] : parsed.value.selected);
+  commit(parsed.value.selected);
 }
 
 function done() {

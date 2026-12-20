@@ -142,12 +142,15 @@ function moveOption(i, delta) {
 function commit() {
   if (readOnly.value) return;
   addOption(); // don't lose an option typed but not yet added
-  const key = sanitizeVariableKey(draft.key) || props.node.attrs.key;
+  const { attrs } = props.node;
+  const key = sanitizeVariableKey(draft.key) || attrs.key;
+  // A default that was empty before stays so: a template someone only looks at must not change.
+  const blank = attrs.default || draft.kind !== attrs.kind ? props.extension.options?.blank : '';
   props.updateAttributes({
     key,
     kind: draft.kind,
     options: hasOptions.value ? [...draft.options] : [],
-    default: draft.default.trim() || props.extension.options?.blank || '',
+    default: draft.default.trim() || blank || '',
     label: draft.label.trim() || null,
     ...(withInstruction ? { instruction: draft.instruction.trim() || null } : {}),
   });

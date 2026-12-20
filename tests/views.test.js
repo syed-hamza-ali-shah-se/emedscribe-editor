@@ -177,6 +177,27 @@ describe('a field without a default', () => {
     },
   );
 
+  it('keeps an empty default when its settings are only looked at, and gets *** when its kind changes', async () => {
+    const { editor } = await open(chips[1][1], field('select'));
+    const look = async change => {
+      click(trigger(editor), 1);
+      await nextTick();
+      change?.(popup());
+      await nextTick();
+      click(document.body, 1);
+      await nextTick();
+    };
+    const before = editor.getJSON();
+    await look();
+    expect(editor.getJSON()).toEqual(before);
+    await look(settings => {
+      const kind = settings.querySelector('select');
+      kind.value = 'multiselect';
+      kind.dispatchEvent(new Event('change'));
+    });
+    expect(defaultOf(editor, 'x')).toBe('***');
+  });
+
   it('is inserted with *** from the toolbar', async () => {
     const { editor } = await open(chips[1][1], field('text'));
     editor.commands.focus('end');

@@ -176,6 +176,8 @@ const editor = createDocumentEditor({
   takes a choice or a list: the template's choices in its order, then any other text, joined by `, `; its source is
   always the field's, never a mark (a mark closes the menu). A checkbox takes `true` or `false`, a date `MM/DD/YYYY`.
   Returns the keys `filled`, `kept` (the field has text) and `rejected` (the field can't hold the value; it stays blank).
+- **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
+  the document is opened, and the next save leaves it out.
 
 Try it with a made-up patient: `npm run demo`, http://localhost:5180.
 

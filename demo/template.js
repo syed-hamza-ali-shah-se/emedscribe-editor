@@ -15,7 +15,7 @@ const FIELDS = {
   visit_date: { label: 'Date of visit', kind: 'date' },
   provider: { label: 'Provider' },
   main_problem: { label: 'Main problem' },
-  hospital_course: { label: 'Hospital course', instruction: 'One paragraph, at most 6 sentences, in order of time.' },
+  hospital_course: { label: 'Hospital course' },
   walking_before: { label: 'Walking before' },
   walking_now: { label: 'Walking now' },
   transfers_before: { label: 'Transfers before' },
@@ -40,11 +40,11 @@ const FIELDS = {
   rehab_potential: { label: 'Rehab potential', kind: 'select', options: ['Poor', 'Fair', 'Good', 'Excellent'] },
   goal: { label: 'Discharge goal', kind: 'select', options: ['Home alone', 'Home with family', 'Assisted living', 'Long-term care'] },
   // Not in the template: to be added from the toolbar.
-  blood_thinner: { label: 'Blood thinner', instruction: 'Name, dose and until when.' },
+  blood_thinner: { label: 'Blood thinner' },
   surgery_date: { label: 'Surgery date', kind: 'date' },
 };
 
-const attrsOf = key => ({ key, kind: 'text', options: [], default: BLANK, instruction: null, ...FIELDS[key] });
+const attrsOf = key => ({ key, kind: 'text', options: [], default: BLANK, ...FIELDS[key] });
 const f = key => ({ type: 'variable', attrs: attrsOf(key) });
 
 export const FIELD_LIBRARY = Object.keys(FIELDS).map(attrsOf);

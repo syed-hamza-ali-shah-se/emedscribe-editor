@@ -41,7 +41,7 @@ function typeAfterCheckbox(view, _from, _to, text) {
   return true;
 }
 
-/** The variable node with checkboxes, dates, formatting inside values and an instruction for the AI. */
+/** The variable node with checkboxes, dates, formatting inside values and a source. */
 export const DocumentVariable = VariableNode.extend({
   marks: '_',
 
@@ -50,7 +50,6 @@ export const DocumentVariable = VariableNode.extend({
     return {
       kinds: FIELD_KINDS.filter(kind => kind !== 'multiselect'),
       kindLabels: { select: 'Dropdown' },
-      instructions: true,
       blank: BLANK,
     };
   },
@@ -58,11 +57,6 @@ export const DocumentVariable = VariableNode.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
-      instruction: {
-        default: null,
-        parseHTML: el => el.getAttribute('data-variable-instruction'),
-        renderHTML: attrs => (attrs.instruction ? { 'data-variable-instruction': attrs.instruction } : {}),
-      },
       source: {
         default: null,
         parseHTML: el => parseSource(el.getAttribute('data-variable-source')),

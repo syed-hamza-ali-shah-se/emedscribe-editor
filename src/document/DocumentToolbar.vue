@@ -215,7 +215,7 @@ function setFont(font) {
 function insertField(field) {
   pick(c => c.insertContent({
     type: 'variable',
-    attrs: { kind: 'text', options: [], label: null, instruction: null, ...field, default: field.default || BLANK },
+    attrs: { kind: 'text', options: [], label: null, ...field, default: field.default || BLANK },
   }));
 }
 

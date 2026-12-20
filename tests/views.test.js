@@ -225,6 +225,16 @@ it('Tab selects *** in a text field of the old note editor, and skips a filled o
   editor.destroy();
 });
 
+it('the settings of a field in the document editor have no box for an instruction', async () => {
+  const { editor } = await open(chips[1][1], { ...field('text'), attrs: { ...field('text').attrs, instruction: 'Short.' } });
+  click(trigger(editor), 1);
+  await nextTick();
+  expect(popup().querySelector('textarea')).toBeNull();
+  expect(popup().textContent).not.toContain('Instruction');
+  popup().querySelector('.emeds-picker-done').click();
+  expect(editor.getJSON().content[0].content[1].attrs).not.toHaveProperty('instruction');
+});
+
 describe.each(chips)('the settings of a field in %s', (_name, create) => {
   const openSettings = async detail => {
     const opened = await open(create, field('text'));

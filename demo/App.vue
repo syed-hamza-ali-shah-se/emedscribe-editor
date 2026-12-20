@@ -44,7 +44,7 @@
           <p v-else-if="note" class="hint">Put the cursor in underlined text to see where it came from.</p>
         </template>
         <template v-else>
-          <p class="hint">Click a field to change its label, choices or instruction. Add one with <b>+ Field</b> or by typing <b>/</b>.</p>
+          <p class="hint">Click a field to change its label or choices. Add one with <b>+ Field</b> or by typing <b>/</b>.</p>
         </template>
         <p class="hint">Demo: made-up patient, prewritten answers, no AI.</p>
       </aside>

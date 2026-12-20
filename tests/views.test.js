@@ -131,6 +131,14 @@ describe.each(chips)('the settings of a field in %s', (_name, create) => {
     expect(document.activeElement).toBe(other);
   });
 
+  it('put the cursor after the field after Escape when opened by mouse', async () => {
+    const { editor } = await openSettings(1);
+    press(document.body, 'Escape');
+    expect(editor.view.hasFocus()).toBe(true);
+    type(editor, '!');
+    expect(editor.getJSON().content[0].content.map(node => node.text || node.attrs.key)).toEqual(['Lungs: ', 'x', '! today']);
+  });
+
   it('leave the focus and the selection alone when used by mouse', async () => {
     const { editor, other } = await openSettings(1);
     const { selection } = editor.state;
@@ -206,6 +214,57 @@ describe('a field without a default', () => {
     [...document.querySelectorAll('.emeds-toolbar-list button')].find(button => button.textContent === 'lungs').click();
     expect(defaultOf(editor, 'lungs')).toBe('***');
     app.unmount();
+  });
+});
+
+describe('the toolbar menus by keyboard', () => {
+  const heading = (id, text) => ({ type: 'heading', attrs: { level: 2, blockId: id }, content: [t(text)] });
+
+  async function openMenu(title) {
+    const editor = createDocumentEditor({
+      content: doc(heading('a', 'Course'), p('a1', t('Fell')), heading('b', 'Exam'), p('b1', t('Clear'))),
+    });
+    const element = document.body.appendChild(document.createElement('div'));
+    const app = createApp({ render: () => [h(DocumentToolbar, { editor }), h(EditorContent, { editor })] });
+    app.mount(element);
+    await nextTick();
+    close = () => { app.unmount(); editor.destroy(); document.body.replaceChildren(); };
+    editor.commands.setTextSelection(4);
+    const summary = document.querySelector(`summary[title="${title}"]`);
+    summary.focus();
+    summary.parentElement.open = true;
+    summary.parentElement.dispatchEvent(new Event('toggle'));
+    await nextTick();
+    const buttons = [...summary.parentElement.querySelectorAll('.emeds-toolbar-panel button')];
+    return { editor, summary, button: text => buttons.find(button => button.textContent === text) };
+  }
+
+  const choose = button => {
+    button.focus();
+    click(button, 0);
+  };
+
+  it('puts the cursor in the new heading after New section', async () => {
+    const { editor, button } = await openMenu('Section');
+    choose(button('New section'));
+    expect(editor.view.hasFocus()).toBe(true);
+    type(editor, 'Plan');
+    expect(editor.getJSON().content.map(node => node.content?.[0]?.text)).toEqual(['Course', 'Fell', 'Plan', undefined, 'Exam', 'Clear']);
+  });
+
+  it('puts the cursor in the next section after Remove', async () => {
+    const { editor, button } = await openMenu('Section');
+    choose(button('Remove'));
+    expect(editor.view.hasFocus()).toBe(true);
+    expect(editor.state.selection.$from.parent.textContent).toBe('Exam');
+  });
+
+  it('gives the focus back to the menu button after Escape', async () => {
+    const { summary, button } = await openMenu('Table');
+    button('Insert table').focus();
+    press(document.activeElement, 'Escape');
+    expect(summary.parentElement.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
   });
 });
 

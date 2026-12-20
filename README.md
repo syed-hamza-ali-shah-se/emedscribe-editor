@@ -139,7 +139,8 @@ const editor = createDocumentEditor({
 
 - **One editor per note.** Destroy it and create a new one for the next note. Never `setContent` another patient's note:
   Undo would bring the first one back. `setContent` on the same note keeps the ids and sources it loads.
-- **Content it doesn't know** (a newer document format) makes `createDocumentEditor` and `setContent` throw. Catch it, say
+- **Content it doesn't know** (a newer document format) makes `createDocumentEditor` and `setContent` throw. HTML given
+  as content must be cleaned first: a link or a `div` in it throws too (pasted HTML is cleaned by the editor). Catch it, say
   that the note can't be opened here, and don't save. Don't pass `onContentError` unless it throws too: the editor would
   then open empty, and autosave would put that over the note.
 - **Blank fields** are empty or hold `***`. New fields, and fields whose default is emptied, get `***` as default, or the
@@ -151,7 +152,7 @@ const editor = createDocumentEditor({
   about them is stored. The commands are `removeSection`, `moveSection(-1 | 1)`, `addSection(id)` and `newSection`.
   A section counts as removed when none of its template's blocks is left with text or a field, and comes back with the
   same `blockId`s: follow-ups match a note to its template by them. When a line is split, its id goes to the part with
-  more of its fields or, without fields, more of its text.
+  more of its fields or, without fields, more of its text. A field that is cut and pasted takes the id of its line along.
 - **Keyboard:** Tab to the next blank, Enter or Space to open a dropdown, checkbox or date, Alt+Shift+↑/↓ to move a
   section, Alt+F10 to the toolbar.
 - **Sources:** a field keeps where its value came from in its `source` attribute, a statement inside a field in a

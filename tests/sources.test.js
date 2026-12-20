@@ -139,19 +139,34 @@ describe('the source at a boundary', () => {
     expect(at(editor, pmh + 1)).toBe('r3');
     expect(at(editor, pmh + 1, pmh + 4)).toBe('r3');
     expect(at(editor, pmh)).toBeNull();
-    expect(at(editor, pmh - 1)).toBeNull();
+    expect(at(editor, pmh - 1)).toBe('r1');
     expect(at(editor, caretAfter(editor, 'Walk'), pmh + 2)).toBeNull();
   });
 
-  it('is none at the start and end of a paragraph, and the statement\'s when it is selected from there', () => {
+  it('is the only statement\'s at the start and end of a paragraph, and when it is selected from there', () => {
     editor = open();
     const start = caretAfter(editor, 'Alpha.') - 'Alpha.'.length;
     const end = caretAfter(editor, 'Beta.');
-    expect(at(editor, start)).toBeNull();
-    expect(typedAt(editor, start)).toBeNull();
-    expect(at(editor, end)).toBeNull();
+    expect(at(editor, start)).toBe('r1');
+    expect(at(editor, end)).toBe('r2');
+    expect(at(editor, caretAfter(editor, 'Lungs: ') - 'Lungs: '.length)).toBeNull();
     expect(at(editor, start, caretAfter(editor, 'Alpha.'))).toBe('r1');
     expect(at(editor, caretAfter(editor, 'Alpha.'), end)).toBe('r2');
+  });
+
+  it('is the statement\'s on both sides of a line break inside it, and none at a break between two', () => {
+    editor = open();
+    editor.commands.setContent(doc(
+      p('b1', marked(t('Had surgery'), r2), br(), marked(t('in May.'), r2)),
+      p('b2', marked(t('Fell.'), r1), br(), marked(t('Rehab.'), r2)),
+      p('b3', t('Plain'), br(), marked(t('Walks.'), r1)),
+    ));
+    const lineEnd = caretAfter(editor, 'Had surgery');
+    expect(at(editor, lineEnd)).toBe('r2');
+    expect(at(editor, lineEnd + 1)).toBe('r2');
+    expect(at(editor, caretAfter(editor, 'Fell.'))).toBeNull();
+    expect(at(editor, caretAfter(editor, 'Fell.') + 1)).toBeNull();
+    expect(at(editor, caretAfter(editor, 'Plain') + 1)).toBeNull();
   });
 
   it('is none for a selection across two paragraphs, unless all of it has one source', () => {

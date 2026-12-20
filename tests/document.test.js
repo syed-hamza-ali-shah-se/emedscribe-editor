@@ -81,6 +81,35 @@ describe('copying out', () => {
     const { doc: filled } = fillDocument(doc(p('b1', field('x'))), { x: { value: 'Fracture', source: record } });
     expect(toDocumentHtml(filled)).not.toMatch(/source|data-|r1/);
   });
+
+  const marked = (type, attrs) => ({ type: 'text', text: 'x', marks: [{ type, attrs }] });
+  const aligned = textAlign => ({ type: 'paragraph', attrs: { textAlign }, content: [t('x')] });
+  const hostile = ['"><img src=x onerror=alert(1)>', 'red;background:url(http://e/x)', 'expression(alert(1))', "'x' onclick='y'"];
+  const tagCount = html => (html.match(/<[a-z]/g) || []).length;
+
+  it('writes styles only from values the editor offers', () => {
+    expect(toDocumentHtml(doc(aligned('center'), aligned('justify'), aligned('left')))).toBe(
+      '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt"><p style="margin:0;text-align:center">x</p>'
+      + '<p style="margin:0;text-align:justify">x</p><p style="margin:0">x</p></div>',
+    );
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: '#dc2626', fontSize: '12pt', fontFamily: 'Times New Roman' }))))).toContain(
+      '<span style="color:#dc2626;font-size:12pt;font-family:Times New Roman">x</span>',
+    );
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: 'rgb(1, 2, 3)' }))))).toContain('<span style="color:rgb(1, 2, 3)">x</span>');
+    expect(toDocumentHtml(doc(p(null, marked('highlight', { color: '#bbf7d0' }))))).toContain('<span style="background-color:#bbf7d0">x</span>');
+  });
+
+  it.each(hostile)('drops a crafted style value: %s', value => {
+    const plain = toDocumentHtml(doc(p(null, t('x'))));
+    const highlighted = toDocumentHtml(doc(p(null, marked('highlight', { color: '#fef08a' }))));
+    expect(toDocumentHtml(doc(aligned(value)))).toBe(plain);
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: value, fontSize: value, fontFamily: value })))))
+      .toBe(plain);
+    expect(toDocumentHtml(doc(p(null, marked('highlight', { color: value }))))).toBe(highlighted);
+    const html = toDocumentHtml(doc(aligned(value), p(null, marked('textStyle', { color: value, fontSize: value, fontFamily: value }))));
+    expect(tagCount(html)).toBe(3);
+    expect(html).not.toMatch(/onerror|onclick|url\(|expression\(|background:/);
+  });
 });
 
 describe('document editor', () => {

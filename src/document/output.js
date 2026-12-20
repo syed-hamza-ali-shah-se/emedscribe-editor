@@ -6,10 +6,19 @@ import { BLANK } from './values.js';
 const HIGHLIGHT = '#fef08a';
 const CELL_STYLE = 'border:1px solid #9ca3af;padding:4px 8px;vertical-align:top';
 const HEADING_SIZES = { 1: '16pt', 2: '13pt', 3: '11pt' };
+const ALIGNMENTS = ['center', 'right', 'justify'];
+const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i;
+const FONT_SIZE = /^\d+(\.\d+)?(pt|px|em|rem|%)$/;
+const FONT_FAMILY = /^[\w\s,'"-]+$/;
 
 export const fieldText = node => {
   const text = inlineText(node);
   return text.trim() ? text : node.attrs?.default || BLANK;
+};
+
+const cssValue = (value, pattern) => {
+  const text = String(value ?? '').trim();
+  return pattern.test(text) ? text : null;
 };
 
 const escapeHtml = value => String(value ?? '')
@@ -25,10 +34,14 @@ function styled(html, marks = []) {
     if (type === 'underline') return `<u>${inner}</u>`;
     if (type === 'strike') return `<s>${inner}</s>`;
     if (type === 'highlight') {
-      return `<span style="background-color:${escapeHtml(attrs.color || HIGHLIGHT)}">${inner}</span>`;
+      return `<span style="background-color:${escapeHtml(cssValue(attrs.color, COLOR) || HIGHLIGHT)}">${inner}</span>`;
     }
     if (type === 'textStyle') {
-      const style = [['color', attrs.color], ['font-size', attrs.fontSize], ['font-family', attrs.fontFamily]]
+      const style = [
+        ['color', cssValue(attrs.color, COLOR)],
+        ['font-size', cssValue(attrs.fontSize, FONT_SIZE)],
+        ['font-family', cssValue(attrs.fontFamily, FONT_FAMILY)],
+      ]
         .filter(([, value]) => value)
         .map(([name, value]) => `${name}:${escapeHtml(value)}`)
         .join(';');
@@ -49,7 +62,7 @@ function inlineHtml(nodes = []) {
 }
 
 function blockHtml(node) {
-  const align = node.attrs?.textAlign && node.attrs.textAlign !== 'left' ? `;text-align:${node.attrs.textAlign}` : '';
+  const align = ALIGNMENTS.includes(node.attrs?.textAlign) ?`;text-align:${node.attrs.textAlign}` : '';
   const children = () => blocksOf(node).map(blockHtml).join('');
   switch (node.type) {
     case 'paragraph':

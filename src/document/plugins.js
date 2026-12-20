@@ -81,17 +81,46 @@ const LAST_VISIT_NAME = { title: 'From last visit', 'aria-description': 'From la
 
 const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
 
-/** The source of the statement or field the cursor is in, the innermost one; null when it has none. */
-export function sourceAt({ selection }) {
-  if (selection.node?.attrs.source) return selection.node.attrs.source;
-  const { $from } = selection;
-  const near = $from.textOffset ? [$from.parent.childAfter($from.parentOffset).node] : [$from.nodeBefore, $from.nodeAfter];
-  const mark = !selection.node && near.map(node => node && markOf(node)).find(Boolean);
+const isBreak = node => node?.type.name === 'hardBreak';
+
+/** The statement a cursor is in: the one on both sides of it, past a line break, or the only one at the line's edge. */
+function markAtCursor($pos) {
+  const { parent } = $pos;
+  if ($pos.textOffset) return markOf(parent.child($pos.index()));
+  let before = $pos.index() - 1;
+  let after = $pos.index();
+  if (isBreak(parent.maybeChild(before))) before -= 1;
+  else if (isBreak(parent.maybeChild(after))) after += 1;
+  const [left, right] = [parent.maybeChild(before), parent.maybeChild(after)].map(node => node && markOf(node));
+  if (!parent.maybeChild(before) || !parent.maybeChild(after)) return left || right;
+  return left && right?.eq(left) ? left : null;
+}
+
+function sourceAround($pos, mark) {
   if (mark) return { id: mark.attrs.id, kind: mark.attrs.kind };
-  for (let depth = $from.depth; depth > 0; depth--) {
-    if ($from.node(depth).attrs.source) return $from.node(depth).attrs.source;
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    if ($pos.node(depth).attrs.source) return $pos.node(depth).attrs.source;
   }
   return null;
+}
+
+/**
+ * A cursor: the statement's source inside it or at the edge of its line, else its field's.
+ * A selection: the one source of all the text it covers; null when it covers several, or text without one.
+ */
+export function sourceAt({ doc, selection }) {
+  if (selection.node?.attrs.source) return selection.node.attrs.source;
+  const { $from, from, to, empty } = selection;
+  if (empty) return sourceAround($from, markAtCursor($from));
+  let found;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (found === null) return false;
+    if (!node.isLeaf || !node.isInline || isBreak(node)) return true;
+    const source = node.attrs.source || sourceAround(doc.resolve(pos), markOf(node));
+    found = source && (found === undefined || sameSource(source, found)) ? source : null;
+    return true;
+  });
+  return found ?? null;
 }
 
 /** Selects the first statement or field with source `id` and scrolls to it; false when the document has none. */

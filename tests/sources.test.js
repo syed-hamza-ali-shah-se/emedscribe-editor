@@ -87,6 +87,114 @@ describe('the source under the cursor', () => {
   });
 });
 
+describe('the source at a boundary', () => {
+  const r3 = { id: 'r3', kind: 'file' };
+  const edges = () => doc(
+    p('b1', field('course', {}, marked(t('Fell.'), r1), marked(t('Rehab.'), r2), t(' '), marked(t('Walks.'), r1)), field('pmh', { source: r3 }, t('HTN'))),
+    p('b2', marked(t('Alpha.'), r1), marked(t('Beta.'), r2)),
+    p('b3', t('Lungs: '), field('lungs', { kind: 'select', options: ['Clear'], source: r2 }, t('Clear'))),
+  );
+  const open = () => createDocumentEditor({ content: edges() });
+  const at = (editor, from, to = from) => {
+    editor.commands.setTextSelection({ from, to });
+    return sourceAt(editor.state)?.id ?? null;
+  };
+  const typedAt = (editor, pos) => {
+    editor.commands.setTextSelection(pos);
+    const marks = editor.state.storedMarks || editor.state.selection.$from.marks();
+    return marks.find(mark => mark.type.name === 'source')?.attrs.id ?? null;
+  };
+  let editor = null;
+  afterEach(() => { editor?.destroy(); editor = null; });
+
+  it('is no statement\'s for a cursor between two, as typed text there gets none', () => {
+    editor = open();
+    const end = caretAfter(editor, 'Fell.');
+    expect(at(editor, end)).toBeNull();
+    expect(typedAt(editor, end)).toBeNull();
+    expect(at(editor, end - 1)).toBe('r1');
+    expect(at(editor, end + 1)).toBe('r2');
+  });
+
+  it('is the covered statement\'s for a selection that starts where the one before ends', () => {
+    editor = open();
+    const end = caretAfter(editor, 'Fell.');
+    expect(at(editor, end, caretAfter(editor, 'Rehab.'))).toBe('r2');
+    expect(at(editor, end - 2, end + 2)).toBeNull();
+  });
+
+  it('is none next to an unmarked space, and the next statement\'s once the selection covers only it', () => {
+    editor = open();
+    const space = caretAfter(editor, 'Rehab.');
+    expect(at(editor, space)).toBeNull();
+    expect(at(editor, space + 1)).toBeNull();
+    expect(at(editor, space, space + 1)).toBeNull();
+    expect(at(editor, space + 1, caretAfter(editor, 'Walks.'))).toBe('r1');
+    expect(at(editor, space, caretAfter(editor, 'Walks.'))).toBeNull();
+  });
+
+  it('is the sourced field\'s inside it, not the statement\'s before it', () => {
+    editor = open();
+    const pmh = fieldAt(editor, 'pmh');
+    expect(at(editor, pmh + 1)).toBe('r3');
+    expect(at(editor, pmh + 1, pmh + 4)).toBe('r3');
+    expect(at(editor, pmh)).toBeNull();
+    expect(at(editor, pmh - 1)).toBe('r1');
+    expect(at(editor, caretAfter(editor, 'Walk'), pmh + 2)).toBeNull();
+  });
+
+  it('is the only statement\'s at the start and end of a paragraph, and when it is selected from there', () => {
+    editor = open();
+    const start = caretAfter(editor, 'Alpha.') - 'Alpha.'.length;
+    const end = caretAfter(editor, 'Beta.');
+    expect(at(editor, start)).toBe('r1');
+    expect(at(editor, end)).toBe('r2');
+    expect(at(editor, caretAfter(editor, 'Lungs: ') - 'Lungs: '.length)).toBeNull();
+    expect(at(editor, start, caretAfter(editor, 'Alpha.'))).toBe('r1');
+    expect(at(editor, caretAfter(editor, 'Alpha.'), end)).toBe('r2');
+  });
+
+  it('is the statement\'s on both sides of a line break inside it, and none at a break between two', () => {
+    editor = open();
+    editor.commands.setContent(doc(
+      p('b1', marked(t('Had surgery'), r2), br(), marked(t('in May.'), r2)),
+      p('b2', marked(t('Fell.'), r1), br(), marked(t('Rehab.'), r2)),
+      p('b3', t('Plain'), br(), marked(t('Walks.'), r1)),
+    ));
+    const lineEnd = caretAfter(editor, 'Had surgery');
+    expect(at(editor, lineEnd)).toBe('r2');
+    expect(at(editor, lineEnd + 1)).toBe('r2');
+    expect(at(editor, caretAfter(editor, 'Fell.'))).toBeNull();
+    expect(at(editor, caretAfter(editor, 'Fell.') + 1)).toBeNull();
+    expect(at(editor, caretAfter(editor, 'Plain') + 1)).toBeNull();
+  });
+
+  it('is none for a selection across two paragraphs, unless all of it has one source', () => {
+    editor = open();
+    expect(at(editor, caretAfter(editor, 'Walk'), caretAfter(editor, 'Alp'))).toBeNull();
+    editor.commands.setContent(doc(p('b1', marked(t('One.'), r1)), p('b2', marked(t('Two.'), r1))));
+    expect(at(editor, caretAfter(editor, 'O'), caretAfter(editor, 'Tw'))).toBe('r1');
+  });
+
+  it('is a field\'s when it is selected as a node, after a statement with another source', () => {
+    editor = open();
+    editor.commands.setNodeSelection(fieldAt(editor, 'pmh'));
+    expect(sourceAt(editor.state)).toEqual(r3);
+    editor.commands.setNodeSelection(fieldAt(editor, 'lungs'));
+    expect(sourceAt(editor.state)).toEqual(r2);
+  });
+
+  it('is the selected source\'s after selectSource, for every statement and field', async () => {
+    const mounted = await mount(edges());
+    for (const id of ['r2', 'r1', 'r3', 'r2']) {
+      mounted.editor.commands.setTextSelection(caretAfter(mounted.editor, 'Fell.'));
+      selectSource(mounted.editor, id);
+      expect(sourceAt(mounted.editor.state)?.id).toBe(id);
+      expect(mounted.seen.at(-1)).toBe(id);
+    }
+  });
+});
+
 describe('selectSource', () => {
   it('selects a statement of several parts and lines, and a field', async () => {
     const { editor, seen } = await mount(note());

@@ -162,7 +162,10 @@ const editor = createDocumentEditor({
   `source` mark: `{ id, kind }`. Editing the text removes it, and a copy keeps it only when it is the whole statement.
   - `editor.on('source', source => …)`: `{ id, kind }` when the cursor moves into a statement or field with a source
     (by mouse or keyboard; a click on a dropdown, checkbox or date counts too), `null` when it moves out. Emitted only
-    on a change. A statement's source wins over its field's.
+    on a change. A statement's source wins over its field's. A cursor gets a statement's source inside it (on either
+    side of a line break in it too) and at the start or end of a line it reaches; between it and other text (a space or
+    another statement), only its field's. A selection gets the source of the text it covers: the one source if all of it has the
+    same, `null` if it spans several or text with none; a selected field gets its own.
   - `sourceAt(editor.state)`: the same, read when needed.
   - `selectSource(editor, id)`: focuses the editor, selects the first statement or field with that source and scrolls
     to it. `false` when the note has no such id, as for a source pasted from another note. Call it from a button, so

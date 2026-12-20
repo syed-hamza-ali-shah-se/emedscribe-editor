@@ -42,7 +42,8 @@ function selectTarget(view, target) {
   return true;
 }
 
-function navigate(editor, backwards) {
+/** Selects the next (or previous) unfilled slot; false when there is none. */
+export function goToBlank(editor, backwards = false) {
   const { state, view } = editor;
   const targets = collectTargets(state.doc);
   if (!targets.length) return false;
@@ -59,8 +60,8 @@ export const TabNavigation = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      Tab: () => navigate(this.editor, false),
-      'Shift-Tab': () => navigate(this.editor, true),
+      Tab: () => goToBlank(this.editor),
+      'Shift-Tab': () => goToBlank(this.editor, true),
     };
   },
 });

@@ -33,9 +33,7 @@
       <div class="emeds-inspector-row">
         <label class="emeds-inspector-label">Kind</label>
         <select v-model="draft.kind" :disabled="readOnly" class="emeds-inspector-input">
-          <option value="text">Text (typed in place)</option>
-          <option value="select">Dropdown (single choice)</option>
-          <option value="multiselect">Dropdown (multiple choices)</option>
+          <option v-for="kind in kinds" :key="kind" :value="kind">{{ KIND_LABELS[kind] }}</option>
         </select>
       </div>
 
@@ -68,6 +66,11 @@
         <input v-model="draft.default" :disabled="readOnly" type="text" class="emeds-inspector-input" placeholder="Used when the value is empty" />
       </div>
 
+      <div v-if="withInstruction" class="emeds-inspector-row">
+        <label class="emeds-inspector-label">Instruction for the AI</label>
+        <textarea v-model="draft.instruction" :disabled="readOnly" rows="2" class="emeds-inspector-input" placeholder="Optional"></textarea>
+      </div>
+
       <div class="emeds-inspector-actions">
         <button v-if="!readOnly" type="button" class="emeds-inspector-remove" @click="removeVariable">Remove variable</button>
         <span class="emeds-inspector-spacer"></span>
@@ -86,7 +89,18 @@ import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { sanitizeVariableKey } from '../plugins/variableInsert.js';
 
+const KIND_LABELS = {
+  text: 'Text (typed in place)',
+  select: 'Dropdown (single choice)',
+  multiselect: 'Dropdown (multiple choices)',
+  checkbox: 'Checkbox',
+  date: 'Date',
+};
+
 const props = defineProps(nodeViewProps);
+
+const kinds = props.extension.options?.kinds || ['text', 'select', 'multiselect'];
+const withInstruction = props.extension.options?.instructions === true;
 
 const chip = ref(null);
 const popover = ref(null);
@@ -99,10 +113,12 @@ const kindBadge = computed(() => {
   const kind = props.node.attrs.kind;
   if (kind === 'select') return '▾';
   if (kind === 'multiselect') return '▾▾';
+  if (kind === 'checkbox') return '☑';
+  if (kind === 'date') return '◷';
   return '';
 });
 
-const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '' });
+const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '', instruction: '' });
 const optionDraft = ref('');
 const hasOptions = computed(() => draft.kind === 'select' || draft.kind === 'multiselect');
 
@@ -132,6 +148,7 @@ function commit() {
     options: hasOptions.value ? [...draft.options] : [],
     default: draft.default.trim(),
     label: draft.label.trim() || null,
+    ...(withInstruction ? { instruction: draft.instruction.trim() || null } : {}),
   });
 }
 
@@ -152,6 +169,7 @@ function open() {
   draft.kind = attrs.kind || 'text';
   draft.options = [...(attrs.options || [])];
   draft.default = attrs.default || '';
+  draft.instruction = attrs.instruction || '';
   optionDraft.value = '';
 
   const el = chip.value?.$el || chip.value;

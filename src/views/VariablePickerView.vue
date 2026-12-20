@@ -4,7 +4,7 @@
     ref="trigger"
     :data-variable-key="node.attrs.key"
     class="emeds-variable emeds-variable-picker"
-    :class="{ 'is-open': isOpen }"
+    :class="{ 'is-open': isOpen, 'is-empty': !currentValue }"
     role="button"
     tabindex="0"
     contenteditable="false"
@@ -60,7 +60,7 @@ import {
   parseVariableValue,
   composeVariableValue,
 } from '../core/values.js';
-import { textToInline } from '../core/doc.js';
+import { writeVariableValue } from './writeVariableValue.js';
 
 const props = defineProps(nodeViewProps);
 
@@ -88,37 +88,20 @@ const triggerLabel = computed(() =>
 // clobbered by the reactive round-trip of a commit.
 const customDraft = ref('');
 
-function writeValue(next) {
-  const pos = props.getPos();
-  if (typeof pos !== 'number') return;
-  const { state, view } = props.editor;
-  const node = state.doc.nodeAt(pos);
-  if (!node || node.type.name !== 'variable') return;
-
-  const start = pos + 1;
-  const end = pos + node.nodeSize - 1;
-  let tr = state.tr;
-  if (next) {
-    // '\n' in a value becomes a real hardBreak (never a literal newline in a
-    // text node — DOM re-parsing collapses those to spaces).
-    const content = textToInline(next).map(n =>
-      n.type === 'hardBreak'
-        ? state.schema.nodes.hardBreak.create()
-        : state.schema.text(n.text)
-    );
-    tr = tr.replaceWith(start, end, content);
-  } else if (end > start) {
-    tr = tr.delete(start, end);
-  }
-  view.dispatch(tr);
-}
+const isSingle = computed(() => props.node.attrs.kind === 'select');
 
 function commit(nextSelected) {
   const next = composeVariableValue(nextSelected, customDraft.value, options.value);
-  if (next !== currentValue.value) writeValue(next);
+  if (next !== currentValue.value) writeVariableValue(props.editor, props.getPos, next);
 }
 
 function toggleOption(opt) {
+  if (isSingle.value) {
+    customDraft.value = '';
+    commit(selectedSet.value.has(opt) ? [] : [opt]);
+    isOpen.value = false;
+    return;
+  }
   const next = selectedSet.value.has(opt)
     ? parsed.value.selected.filter(o => o !== opt)
     : [...parsed.value.selected, opt];
@@ -126,7 +109,7 @@ function toggleOption(opt) {
 }
 
 function commitCustom() {
-  commit(parsed.value.selected);
+  commit(isSingle.value && customDraft.value.trim() ? [] : parsed.value.selected);
 }
 
 function done() {

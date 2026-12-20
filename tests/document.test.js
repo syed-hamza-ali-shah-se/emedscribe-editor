@@ -81,6 +81,60 @@ describe('copying out', () => {
     const { doc: filled } = fillDocument(doc(p('b1', field('x'))), { x: { value: 'Fracture', source: record } });
     expect(toDocumentHtml(filled)).not.toMatch(/source|data-|r1/);
   });
+
+  const marked = (type, attrs) => ({ type: 'text', text: 'x', marks: [{ type, attrs }] });
+  const aligned = textAlign => ({ type: 'paragraph', attrs: { textAlign }, content: [t('x')] });
+  const hostile = ['"><img src=x onerror=alert(1)>', 'red;background:url(http://e/x)', 'expression(alert(1))', "'x' onclick='y'"];
+  const tagCount = html => (html.match(/<[a-z]/g) || []).length;
+
+  it('writes styles only from values the editor offers', () => {
+    expect(toDocumentHtml(doc(aligned('center'), aligned('justify'), aligned('left')))).toBe(
+      '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt"><p style="margin:0;text-align:center">x</p>'
+      + '<p style="margin:0;text-align:justify">x</p><p style="margin:0">x</p></div>',
+    );
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: '#dc2626', fontSize: '12pt', fontFamily: 'Times New Roman' }))))).toContain(
+      '<span style="color:#dc2626;font-size:12pt;font-family:Times New Roman">x</span>',
+    );
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: 'rgb(1, 2, 3)' }))))).toContain('<span style="color:rgb(1, 2, 3)">x</span>');
+    expect(toDocumentHtml(doc(p(null, marked('highlight', { color: '#bbf7d0' }))))).toContain('<span style="background-color:#bbf7d0">x</span>');
+  });
+
+  it.each(hostile)('drops a crafted style value: %s', value => {
+    const plain = toDocumentHtml(doc(p(null, t('x'))));
+    const highlighted = toDocumentHtml(doc(p(null, marked('highlight', { color: '#fef08a' }))));
+    expect(toDocumentHtml(doc(aligned(value)))).toBe(plain);
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: value, fontSize: value, fontFamily: value })))))
+      .toBe(plain);
+    expect(toDocumentHtml(doc(p(null, marked('highlight', { color: value }))))).toBe(highlighted);
+    const html = toDocumentHtml(doc(aligned(value), p(null, marked('textStyle', { color: value, fontSize: value, fontFamily: value }))));
+    expect(tagCount(html)).toBe(3);
+    expect(html).not.toMatch(/onerror|onclick|url\(|expression\(|background:/);
+  });
+
+  it.each(['transparent', 'TRANSPARENT', 'rgba(0, 0, 0, 0)', '#fff0', '#ffffff00'])('drops an invisible text colour: %s', color => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it('keeps white text, for shaded cells', () => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { color: '#ffffff' }))))).toContain('<span style="color:#ffffff">x</span>');
+  });
+
+  it.each(['0pt', '0px', '5pt', '73pt', '200px', '10em', '1000%'])('drops a font size outside 6 to 72 points: %s', fontSize => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontSize }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it.each(['6pt', '8pt', '10.5pt', '24pt', '72pt', '15px', '1.5em', '120%'])('keeps a font size from the toolbar or Word: %s', fontSize => {
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontSize }))))).toContain(`<span style="font-size:${fontSize}">x</span>`);
+  });
+
+  it('drops a style value too long to be real', () => {
+    const fontFamily = `${'Arial, '.repeat(20)}sans-serif`;
+    expect(toDocumentHtml(doc(p(null, marked('textStyle', { fontFamily }))))).toBe(toDocumentHtml(doc(p(null, t('x')))));
+  });
+
+  it.each([4, 0, 'constructor', '__proto__', undefined])('writes an unknown heading level %s at body size', level => {
+    expect(toDocumentHtml(doc({ type: 'heading', attrs: { level }, content: [t('x')] }))).toContain('<span style="font-size:11pt">x</span>');
+  });
 });
 
 describe('document editor', () => {
@@ -476,7 +530,7 @@ describe('a block id when its line is split or joined', () => {
         const data = take(editor, 'cut', 'BP ', '70');
         at(editor, 'Lungs clear');
         put(editor, data);
-      }, ['b1', 'b2', 'end'], 'Pulse 70Lungs clear'],
+      }, ['b1', 'top', 'end'], 'Pulse 70Lungs clear'],
       ['two lines with the step to the next one, in front of an earlier one', editor => {
         const data = {};
         editor.commands.setTextSelection({ from: caretAfter(editor, 'BP ') - 3, to: caretAfter(editor, 'end') - 3 });
@@ -509,7 +563,7 @@ describe('a block id when its line is split or joined', () => {
       move(editor);
       expect(known(editor).map(([id]) => id)).toEqual(expected);
       const text = Object.fromEntries(lines(editor));
-      expect([text.b1, text.b2, text.end]).toEqual([expect.stringMatching(/120\/80$/), pulse, 'end']);
+      expect([text.b1, text.b2 ?? text.top, text.end]).toEqual([expect.stringMatching(/120\/80$/), pulse, 'end']);
       unique(editor);
       while (editor.can().undo()) editor.commands.undo();
       expect(editor.getJSON()).toEqual(before);
@@ -554,6 +608,48 @@ describe('a block id when its line is split or joined', () => {
       editor.destroy();
     });
 
+    it.each([
+      ['a table cell', { type: 'table', attrs: { blockId: 'own' }, content: [{ type: 'tableRow', content: [cell('tableCell', 'Walking')] }] }, 'Walking'],
+      ['a list item', { type: 'bulletList', attrs: { blockId: 'own' }, content: [item(t('General'))] }, 'General'],
+      ['a heading', h(2, 'own', t('Exam')), 'Exam'],
+      ['another template line', p('own', t('Temp 98')), 'Temp 98'],
+      ['an empty template line', p('own'), ''],
+    ])('does not take the id of a template block it is pasted into: %s', (_name, block, text) => {
+      const editor = open(...note(), block);
+      const before = editor.getJSON();
+      const data = {};
+      editor.commands.setNodeSelection(caretAfter(editor, 'BP '));
+      editor.view.dom.dispatchEvent(clipboardEvent('cut', data));
+      if (text) at(editor, text, text.length);
+      else editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      put(editor, data);
+      const after = editor.getJSON();
+      expect(idsOf(editor)).toEqual(['top', 'b1', 'b2', 'end', 'own']);
+      expect(lineOf(editor, 'b1')).toEqual(['BP']);
+      expect(lineOf(editor, 'own')[0]).toMatch(/120\/80$/);
+      unique(editor);
+      editor.commands.undo();
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(before);
+      editor.commands.redo();
+      editor.commands.redo();
+      expect(editor.getJSON()).toEqual(after);
+      editor.destroy();
+    });
+
+    it('takes the id of a template line along onto the doctor\'s own line', () => {
+      const editor = open(...note());
+      const data = {};
+      editor.commands.setNodeSelection(caretAfter(editor, 'BP '));
+      editor.view.dom.dispatchEvent(clipboardEvent('cut', data));
+      newLine(editor);
+      editor.view.dispatch(editor.state.tr.insertText('Own '));
+      put(editor, data);
+      expect(known(editor)).toEqual([['top', 'Lungs clear'], ['b2', 'Pulse 70'], ['end', 'end'], ['b1', 'Own 120/80']]);
+      unique(editor);
+      editor.destroy();
+    });
+
     it('does not go to text, or to a field the note did not have', () => {
       const editor = open(...note());
       take(editor, 'cut', 'BP ', '120/80');
@@ -569,7 +665,7 @@ describe('a block id when its line is split or joined', () => {
       const data = take(editor, 'cut', 'Vitals', '70');
       at(editor, 'Meds');
       put(editor, data);
-      expect(lines(editor).filter(([id]) => id === 'b2' || id === 'h1')).toEqual([['b2', 'Pulse 70Meds']]);
+      expect(lines(editor).filter(([id]) => id === 'b2' || id === 'h1')).toEqual([['h1', 'Pulse 70Meds']]);
       unique(editor);
       editor.destroy();
     });

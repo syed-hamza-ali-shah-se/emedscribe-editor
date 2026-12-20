@@ -173,8 +173,10 @@ function closeMenus(except = null) {
   }
 }
 
+// The editor takes the focus before the menu hides the button that had it; focus() would only take it later.
 function pick(command) {
-  run(command);
+  command(props.editor.chain()).run();
+  props.editor.view.focus();
   closeMenus();
 }
 
@@ -197,8 +199,9 @@ async function onMenuToggle({ target }) {
 function onEscape(event) {
   const menu = event.target.closest('details[open]');
   if (!menu) return;
-  menu.open = false;
+  event.stopPropagation();
   menu.querySelector('summary').focus();
+  menu.open = false;
 }
 
 function setBlock(level) {

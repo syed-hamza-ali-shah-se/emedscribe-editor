@@ -6,10 +6,37 @@ import { BLANK } from './values.js';
 const HIGHLIGHT = '#fef08a';
 const CELL_STYLE = 'border:1px solid #9ca3af;padding:4px 8px;vertical-align:top';
 const HEADING_SIZES = { 1: '16pt', 2: '13pt', 3: '11pt' };
+const ALIGNMENTS = ['center', 'right', 'justify'];
+const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i;
+const FONT_SIZE = /^\d+(\.\d+)?(pt|px|em|rem|%)$/;
+const FONT_FAMILY = /^[\w\s,'"-]+$/;
+const MAX_VALUE_LENGTH = 100;
+const POINTS_PER_UNIT = { pt: 1, px: 0.75, em: 11, rem: 11, '%': 0.11 };
+const MIN_POINTS = 6;
+const MAX_POINTS = 72;
+const INVISIBLE = /^(transparent|rgba\(.*,\s*0(\.0*)?\s*\)|#[0-9a-f]{3}0|#[0-9a-f]{6}00)$/i;
 
 export const fieldText = node => {
   const text = inlineText(node);
   return text.trim() ? text : node.attrs?.default || BLANK;
+};
+
+const cssValue = (value, pattern) => {
+  const text = String(value ?? '').trim();
+  return text.length <= MAX_VALUE_LENGTH && pattern.test(text) ? text : null;
+};
+
+const textColor = value => {
+  const color = cssValue(value, COLOR);
+  return color && !INVISIBLE.test(color) ? color : null;
+};
+
+const fontSize = value => {
+  const size = cssValue(value, FONT_SIZE);
+  if (!size) return null;
+  const [, number, unit] = size.match(/^([\d.]+)(\D+)$/);
+  const points = Number(number) * POINTS_PER_UNIT[unit];
+  return points >= MIN_POINTS && points <= MAX_POINTS ? size : null;
 };
 
 const escapeHtml = value => String(value ?? '')
@@ -25,10 +52,14 @@ function styled(html, marks = []) {
     if (type === 'underline') return `<u>${inner}</u>`;
     if (type === 'strike') return `<s>${inner}</s>`;
     if (type === 'highlight') {
-      return `<span style="background-color:${escapeHtml(attrs.color || HIGHLIGHT)}">${inner}</span>`;
+      return `<span style="background-color:${escapeHtml(cssValue(attrs.color, COLOR) || HIGHLIGHT)}">${inner}</span>`;
     }
     if (type === 'textStyle') {
-      const style = [['color', attrs.color], ['font-size', attrs.fontSize], ['font-family', attrs.fontFamily]]
+      const style = [
+        ['color', textColor(attrs.color)],
+        ['font-size', fontSize(attrs.fontSize)],
+        ['font-family', cssValue(attrs.fontFamily, FONT_FAMILY)],
+      ]
         .filter(([, value]) => value)
         .map(([name, value]) => `${name}:${escapeHtml(value)}`)
         .join(';');
@@ -49,13 +80,14 @@ function inlineHtml(nodes = []) {
 }
 
 function blockHtml(node) {
-  const align = node.attrs?.textAlign && node.attrs.textAlign !== 'left' ? `;text-align:${node.attrs.textAlign}` : '';
+  const align = ALIGNMENTS.includes(node.attrs?.textAlign) ? `;text-align:${node.attrs.textAlign}` : '';
   const children = () => blocksOf(node).map(blockHtml).join('');
   switch (node.type) {
     case 'paragraph':
       return `<p style="margin:0${align}">${inlineHtml(node.content) || '<br>'}</p>`;
     case 'heading': {
-      const size = HEADING_SIZES[node.attrs.level];
+      const level = node.attrs?.level;
+      const size = Object.hasOwn(HEADING_SIZES, level) ? HEADING_SIZES[level] : '11pt';
       return `<p style="margin:8px 0 2px${align}"><b><span style="font-size:${size}">${inlineHtml(node.content)}</span></b></p>`;
     }
     case 'bulletList':

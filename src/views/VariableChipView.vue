@@ -74,7 +74,7 @@
       <div class="emeds-inspector-actions">
         <button v-if="!readOnly" type="button" class="emeds-inspector-remove" @click="removeVariable">Remove variable</button>
         <span class="emeds-inspector-spacer"></span>
-        <button type="button" class="emeds-picker-done" @click="done">{{ readOnly ? 'Close' : 'Done' }}</button>
+        <button type="button" class="emeds-picker-done" @click="done()">{{ readOnly ? 'Close' : 'Done' }}</button>
       </div>
     </div>
   </Teleport>
@@ -161,13 +161,13 @@ function removeVariable() {
   props.deleteNode();
 }
 
-// Opened by keyboard, the settings take the focus and give it back once the user is done with them.
+// Opened by keyboard, the settings take the focus and give it back once the user is done with them; Escape always gives it back.
 let byKeyboard = false;
 
-function done() {
+function done(refocus = byKeyboard) {
   commit();
   isOpen.value = false;
-  if (byKeyboard) focusAfterVariable(props.editor, props.getPos);
+  if (refocus) focusAfterVariable(props.editor, props.getPos);
 }
 
 function open() {
@@ -216,7 +216,7 @@ function onDocumentClick() {
 }
 
 function onDocumentKeydown(e) {
-  if (e.key === 'Escape' && isOpen.value) done();
+  if (e.key === 'Escape' && isOpen.value) done(true);
 }
 
 function onDocumentScroll(e) {

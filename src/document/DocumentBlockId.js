@@ -13,14 +13,20 @@ function keysIn(block) {
   return keys;
 }
 
-/** Adds which lines hold which field: `key -> the ids of its lines`. */
-function withHomes(homes, blocks) {
-  const next = new Map(homes);
+/**
+ * Adds which lines hold which field, `homes: key -> the ids of its lines`, and every id present at load, the doctor's
+ * own earlier lines included, `loaded`.
+ */
+function withHomes(state, blocks) {
+  const homes = new Map(state?.homes);
+  const loaded = new Set(state?.loaded);
   blocks.forEach(block => {
     const { blockId } = block.attrs;
-    if (blockId) keysIn(block).forEach(key => next.set(key, new Set(next.get(key)).add(blockId)));
+    if (!blockId) return;
+    loaded.add(blockId);
+    keysIn(block).forEach(key => homes.set(key, new Set(homes.get(key)).add(blockId)));
   });
-  return next;
+  return { homes, loaded };
 }
 
 /**
@@ -71,9 +77,11 @@ function partsOf(oldDoc, newDoc, transactions, homes) {
 }
 
 /**
- * Block ids that stay with their text. Follow-ups match a note to its template by these ids: a field in a line that
- * lost its id is taken for the doctor's own text and keeps its old value. So the id goes to the block with the most of
- * the line's fields, also when they were cut and pasted, and without fields to the one with the most of its text.
+ * Block ids that stay with their text. Follow-ups match a note to its template by these ids, so the id goes to the
+ * block with the most of the line's fields, also when they were cut and pasted, and without fields to the one with the
+ * most of its text. Pasted fields don't take a block that still has text or the id of a line that was there at load,
+ * the doctor's own earlier lines included: a follow-up would move that line to the field's place. Such a field does
+ * not take its old line's id along; whether its value is refreshed at a follow-up is decided by the server.
  */
 export const DocumentBlockId = BlockIdExtension.extend({
   addGlobalAttributes() {
@@ -86,10 +94,10 @@ export const DocumentBlockId = BlockIdExtension.extend({
         key: blockIdKeep,
         state: {
           init: (_config, { doc }) => withHomes(null, doc),
-          apply(tr, homes) {
+          apply(tr, state) {
             if (isLoad(tr)) return withHomes(null, tr.doc);
             const added = tr.getMeta(ADDED_BLOCKS);
-            return added ? withHomes(homes, added) : homes;
+            return added ? withHomes(state, added) : state;
           },
         },
         appendTransaction: (transactions, oldState, newState) => {
@@ -100,11 +108,19 @@ export const DocumentBlockId = BlockIdExtension.extend({
           const owners = new Map();
           const owned = new Set();
           const tieOf = ({ id, index, fields, text }) => (fields ? Number(ids[index] === id) : text);
-          const parts = partsOf(oldState.doc, doc, transactions, blockIdKeep.getState(newState));
+          const { homes, loaded } = blockIdKeep.getState(newState);
+          const parts = partsOf(oldState.doc, doc, transactions, homes);
+          const moved = new Set(parts.map(part => part.id));
+          const loadedIn = index => [
+            ...parts.filter(part => part.index === index && (part.kept || part.text)).map(part => part.id),
+            ...(moved.has(ids[index]) ? [] : [ids[index]]), // a line with no text of its own, such as an empty one
+          ].filter(id => loaded.has(id));
+          const takenFrom = ({ id, index }) => loadedIn(index).some(other => other !== id);
           parts
             .sort((a, b) => b.kept - a.kept || b.fields - a.fields || tieOf(b) - tieOf(a) || 0)
-            .forEach(({ id, index }) => {
-              if (owned.has(id) || owners.has(index)) return;
+            .forEach(part => {
+              const { id, index } = part;
+              if (owned.has(id) || owners.has(index) || (!part.kept && !part.text && takenFrom(part))) return;
               owners.set(index, id);
               owned.add(id);
             });

@@ -81,17 +81,29 @@ const LAST_VISIT_NAME = { title: 'From last visit', 'aria-description': 'From la
 
 const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
 
-/** The source of the statement or field the cursor is in, the innermost one; null when it has none. */
-export function sourceAt({ selection }) {
-  if (selection.node?.attrs.source) return selection.node.attrs.source;
-  const { $from } = selection;
-  const near = $from.textOffset ? [$from.parent.childAfter($from.parentOffset).node] : [$from.nodeBefore, $from.nodeAfter];
-  const mark = !selection.node && near.map(node => node && markOf(node)).find(Boolean);
+function sourceAround($pos, marks) {
+  const mark = marks.find(m => m.type.name === 'source');
   if (mark) return { id: mark.attrs.id, kind: mark.attrs.kind };
-  for (let depth = $from.depth; depth > 0; depth--) {
-    if ($from.node(depth).attrs.source) return $from.node(depth).attrs.source;
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    if ($pos.node(depth).attrs.source) return $pos.node(depth).attrs.source;
   }
   return null;
+}
+
+/**
+ * A cursor: the source typed text there would get, so a statement's only strictly inside it, else its field's.
+ * A selection: the one source of all the text it covers; null when it covers several, or text without one.
+ */
+export function sourceAt({ doc, selection }) {
+  if (selection.node?.attrs.source) return selection.node.attrs.source;
+  const { $from, from, to, empty } = selection;
+  if (empty) return sourceAround($from, $from.marks());
+  const found = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isLeaf || !node.isInline || node.type.name === 'hardBreak') return;
+    found.push(node.attrs.source || sourceAround(doc.resolve(pos), node.marks));
+  });
+  return found.length && found.every(source => source && sameSource(source, found[0])) ? found[0] : null;
 }
 
 /** Selects the first statement or field with source `id` and scrolls to it; false when the document has none. */

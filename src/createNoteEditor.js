@@ -27,7 +27,7 @@ export function noteEditorExtensions({ phrases = () => [] } = {}) {
       italic: false,
       strike: false,
     }),
-    VariableNode,
+    VariableNode.configure({ blank: '***' }), // the server's unfilled marker: a dropdown choice replaces it
     HighlightMark,
     BlockIdExtension,
     TabNavigation,

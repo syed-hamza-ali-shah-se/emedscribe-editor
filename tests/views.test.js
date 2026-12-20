@@ -6,6 +6,7 @@ import { EditorContent } from '@tiptap/vue-3';
 import { createNoteEditor } from '../src/createNoteEditor.js';
 import { createTemplateEditor } from '../src/createTemplateEditor.js';
 import { DocumentToolbar, createDocumentEditor } from '../src/document/index.js';
+import { goToBlank } from '../src/plugins/tabNavigation.js';
 import { doc, p, t } from './helpers.js';
 
 const field = (kind, value = '') => ({
@@ -178,6 +179,51 @@ describe.each(pickers.flatMap(([name, create]) => [['select', name, create], ['m
     });
   },
 );
+
+// The server writes `***` into a dropdown that has no value and no default.
+describe.each(pickers)('a dropdown holding *** in %s', (_name, create) => {
+  const openList = async value => {
+    const opened = await open(create, field('select', value));
+    click(trigger(opened.editor), 0);
+    await nextTick();
+    return { ...opened, options: [...popup().querySelectorAll('[role=option]')], custom: popup().querySelector('input') };
+  };
+
+  it('is unfilled: the custom box is empty and a choice replaces ***', async () => {
+    const { editor, options, custom } = await openList('***');
+    expect(custom.value).toBe('');
+    expect(options.some(option => option.getAttribute('aria-selected') === 'true')).toBe(false);
+    press(options[0], ' ');
+    press(options[0], 'Escape');
+    expect(editor.getText()).toBe('Lungs: Clear today');
+  });
+
+  it('keeps *** that is only part of the text as custom text', async () => {
+    const { editor, options, custom } = await openList('Calm ***');
+    expect(custom.value).toBe('Calm ***');
+    press(options[0], ' ');
+    press(options[0], 'Escape');
+    expect(editor.getText()).toBe('Lungs: Clear, Calm *** today');
+  });
+
+  it('is stopped at by Tab', async () => {
+    const { editor } = await open(create, field('select', '***'));
+    editor.commands.setTextSelection(1);
+    expect(goToBlank(editor, false, { insideFields: create === createDocumentEditor })).toBe(true);
+    expect(editor.state.selection.node?.attrs.key).toBe('x');
+  });
+});
+
+it('Tab selects *** in a text field of the old note editor, and skips a filled one', async () => {
+  const text = value => ({ ...field('text', value), attrs: { ...field('text').attrs, kind: 'text', key: value } });
+  const editor = createNoteEditor({ content: doc(p('b1', t('A '), text('Calm'), t(' B '), text('***'))) });
+  editor.commands.setTextSelection(1);
+  goToBlank(editor);
+  const { from, to } = editor.state.selection;
+  expect(editor.state.doc.textBetween(from, to)).toBe('***');
+  expect(editor.state.selection.$from.parent.attrs.key).toBe('***');
+  editor.destroy();
+});
 
 describe.each(chips)('the settings of a field in %s', (_name, create) => {
   const openSettings = async detail => {

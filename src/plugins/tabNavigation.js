@@ -19,7 +19,14 @@ function collectTargets(doc, insideFields) {
         targets.push({ from: pos, to: pos + node.nodeSize, kind: node.attrs.kind });
         return false;
       }
-      if (!insideFields) return false; // the node is the slot
+      if (!insideFields) {
+        // the node is the slot; one holding only the server's `***` is still unfilled
+        if (node.textContent.trim() === BLANK) {
+          if (node.attrs.kind === 'text') return true;
+          targets.push({ from: pos, to: pos + node.nodeSize, kind: node.attrs.kind });
+        }
+        return false;
+      }
       if (node.attrs.kind === 'text') return true;
       if (node.textContent.includes(BLANK)) {
         targets.push({ from: pos, to: pos + node.nodeSize, kind: node.attrs.kind });

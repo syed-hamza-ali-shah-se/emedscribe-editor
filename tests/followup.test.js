@@ -5,7 +5,7 @@ import { createApp, h, nextTick } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import { createTemplateEditor } from '../src/createTemplateEditor.js';
 import { undoDepth } from '@tiptap/pm/history';
-import { BLANK, CHECKED, createDocumentEditor, fillFields, toDocumentHtml, toDocumentText } from '../src/document/index.js';
+import { BLANK, CHECKED, UNCHECKED, createDocumentEditor, fillFields, toDocumentHtml, toDocumentText } from '../src/document/index.js';
 import { doc, p, t } from './helpers.js';
 
 const field = (key, attrs = {}, value = '') => ({
@@ -183,12 +183,13 @@ describe('the last visit\'s answer', () => {
     expect(editor.view.dom.querySelectorAll('.emeds-last-answer')).toHaveLength(2);
   });
 
-  it('is not taken in a note that can\'t be edited', async () => {
+  it('is not taken over a field the doctor answered, nor in a note that can\'t be edited', async () => {
     const editor = await mount({ content: note() });
-    editor.setEditable(false);
-    editor.commands.setNodeSelection(fieldAt(editor, 'mood').pos);
+    const mood = fieldAt(editor, 'mood');
+    editor.commands.setTextSelection(mood.pos + 2);
     altEnter(editor);
     expect(fieldAt(editor, 'mood').node.textContent).toBe('Low');
+    editor.setEditable(false);
     editor.commands.setNodeSelection(fieldAt(editor, 'fall').pos);
     altEnter(editor);
     expect(fieldAt(editor, 'fall').node.textContent).toBe('');
@@ -286,7 +287,8 @@ describe('the last visit\'s answer of a field the AI rewrote', () => {
     expect(controls).toHaveLength(1);
     expect(controls[0].textContent).toBe('Last visit');
     expect(controls[0].title).toBe('Stable on <b>room</b> air');
-    expect(controls[0].getAttribute('aria-label')).toBe('Use the last visit\'s answer');
+    expect(controls[0].getAttribute('aria-label')).toBe('Use last visit\'s answer');
+    expect(controls[0].tabIndex).toBe(0);
     expect(controls[0].previousElementSibling.dataset.variableKey).toBe('course');
     expect(editor.view.dom.querySelector('.emeds-last-answer')).toBeNull();
   });
@@ -318,6 +320,49 @@ describe('the last visit\'s answer of a field the AI rewrote', () => {
     expect(fieldAt(editor, 'course').node.attrs.source).toEqual(DOCTOR);
     editor.commands.undo();
     expect(fieldAt(editor, 'course').node.textContent).toBe('Weaned to room air!');
+  });
+
+  it('is put back with Alt+Enter over a field whose own source is not the doctor', async () => {
+    const editor = await mount({ content: doc(line('b1', rewritten('x', { previous: 'Calm', source: AI }, t('Low')))) });
+    editor.commands.setTextSelection(fieldAt(editor, 'x').pos + 2);
+    altEnter(editor);
+    expect(fieldAt(editor, 'x').node.textContent).toBe('Calm');
+    expect(fieldAt(editor, 'x').node.attrs.source).toEqual(DOCTOR);
+  });
+
+  it('is not put back with Alt+Enter over what the doctor wrote, but the button still shows', async () => {
+    const editor = await mount({ content: doc(line('b1',
+      rewritten('typed', { previous: 'Calm' }, t('Low')),
+      rewritten('own', { previous: 'Calm', source: DOCTOR }, { type: 'text', marks: [{ type: 'source', attrs: DOCTOR }], text: 'Low' }),
+    )) });
+    expect(editor.view.dom.querySelectorAll('.emeds-put-back')).toHaveLength(2);
+    ['typed', 'own'].forEach(key => {
+      editor.commands.setTextSelection(fieldAt(editor, key).pos + 2);
+      altEnter(editor);
+      expect(fieldAt(editor, key).node.textContent).toBe('Low');
+    });
+    expect(undoDepth(editor.state)).toBe(0);
+    control(editor).click();
+    expect(fieldAt(editor, 'typed').node.textContent).toBe('Calm');
+  });
+
+  it('is put back from the keyboard on the button, also beside a request field', async () => {
+    const editor = await mount({ requests: true, content: doc(line('b1',
+      rewritten('own_1', { previous: 'Calm', request: 'Short.' }, ai('Low')),
+    )) });
+    press(control(editor), 'Enter');
+    expect(fieldAt(editor, 'own_1').node.textContent).toBe('Calm');
+    editor.commands.undo();
+    press(control(editor), ' ');
+    expect(fieldAt(editor, 'own_1').node.textContent).toBe('Calm');
+  });
+
+  it('names a checkbox\'s last answer in a word', async () => {
+    const editor = await mount({ content: doc(line('b1',
+      rewritten('fell', { kind: 'checkbox', previous: 'true' }, t(UNCHECKED)),
+      rewritten('dizzy', { kind: 'checkbox', previous: UNCHECKED }, t(CHECKED)),
+    )) });
+    expect([...editor.view.dom.querySelectorAll('.emeds-put-back')].map(button => button.title)).toEqual(['Checked', 'Not checked']);
   });
 
   it('is not shown, nor taken by Alt+Enter, when there is nothing to put back', async () => {

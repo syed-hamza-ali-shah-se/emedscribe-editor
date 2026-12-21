@@ -8,7 +8,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { contentFor } from './fill.js';
 import { FILL } from './transactions.js';
-import { BLANK } from './values.js';
+import { BLANK, CHECKED } from './values.js';
 
 export const DOCTOR_SOURCE = { id: null, kind: 'doctor' };
 export const REQUEST_LABEL = 'Tell the AI what to write here';
@@ -32,6 +32,18 @@ const replaceable = (schema, node) => {
   const content = previousContent(schema, node);
   const text = fragment => fragment.textBetween(0, fragment.size, '\n', '\n').trim();
   return content && text(Fragment.from(content)) !== text(node.content) ? previousOf(node) : null;
+};
+/** Its text came from a source other than the doctor: the field's own, or a statement's. */
+const fromSource = node => {
+  const other = source => source && source.kind !== 'doctor';
+  let found = other(node.attrs.source);
+  node.descendants(child => { found ||= child.marks.some(mark => mark.type.name === 'source' && other(mark.attrs)); });
+  return !!found;
+};
+/** The last answer as the button names it: a checkbox's as a word. */
+const previousTitle = (schema, node) => {
+  if (node.attrs.kind !== 'checkbox') return previousOf(node);
+  return previousContent(schema, node)[0].text === CHECKED ? 'Checked' : 'Not checked';
 };
 const hasRequest = node => typeof node.attrs.request === 'string';
 
@@ -128,15 +140,21 @@ function lastVisitControl(editor, text) {
     const control = document.createElement('button');
     control.type = 'button';
     control.className = 'emeds-put-back';
-    control.tabIndex = -1;
+    control.contentEditable = 'false';
     control.textContent = 'Last visit';
     control.title = text;
-    control.setAttribute('aria-label', 'Use the last visit\'s answer');
-    control.addEventListener('mousedown', event => event.preventDefault());
-    control.addEventListener('click', () => {
+    control.setAttribute('aria-label', 'Use last visit\'s answer');
+    const putBack = () => {
       const $at = editor.state.doc.resolve(getPos());
       const before = $at.nodeBefore;
       if (before?.type.name === 'variable' && replaceable(editor.schema, before)) putBackPrevious(editor, $at.pos - before.nodeSize);
+    };
+    control.addEventListener('mousedown', event => event.preventDefault());
+    control.addEventListener('click', putBack);
+    control.addEventListener('keydown', event => {
+      if (!['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      putBack();
     });
     return control;
   };
@@ -185,7 +203,7 @@ export const FollowupFields = Extension.create({
           return !!input;
         }
         if (editor.commands.takePrevious(field.pos)) return true;
-        return !!replaceable(editor.schema, field.node) && putBackPrevious(editor, field.pos);
+        return fromSource(field.node) && !!replaceable(editor.schema, field.node) && putBackPrevious(editor, field.pos);
       },
     };
   },
@@ -210,7 +228,7 @@ export const FollowupFields = Extension.create({
               }
               const replaced = replaceable(doc.type.schema, node);
               if (replaced) {
-                decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitControl(editor, replaced), {
+                decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitControl(editor, previousTitle(doc.type.schema, node)), {
                   key: `last-visit-${replaced}`, side: 1, ignoreSelection: true, stopEvent: () => true,
                 }));
               }

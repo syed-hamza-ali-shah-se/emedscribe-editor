@@ -95,12 +95,12 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: #9ca3af;
+  color: #6b7280;
   font: 0.8em system-ui, sans-serif;
   text-decoration: underline dotted;
   cursor: pointer;
 }
-.emeds-put-back:hover { color: #374151; }
+.emeds-put-back:hover, .emeds-put-back:focus-visible { color: #374151; }
 .emeds-picker-tag { margin-left: auto; padding-left: 8px; color: #6b7280; font-size: 0.85em; font-style: italic; }
 .emeds-request { margin: 2px 0; }
 .emeds-request input {

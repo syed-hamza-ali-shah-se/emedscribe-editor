@@ -2,6 +2,8 @@
 // section of their own.
 
 import { Extension } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { Fragment } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { contentFor } from './fill.js';
@@ -23,6 +25,13 @@ const previousContent = (schema, node) => {
   const previous = previousOf(node);
   const content = previous && contentFor(schema, node, { value: previous });
   return content?.length ? content : null;
+};
+/** The last answer of a field with other text in it, which the doctor may put back; null when there is none. */
+const replaceable = (schema, node) => {
+  if (CHOSEN.includes(node.attrs.kind) || isBlank(node)) return null;
+  const content = previousContent(schema, node);
+  const text = fragment => fragment.textBetween(0, fragment.size, '\n', '\n').trim();
+  return content && text(Fragment.from(content)) !== text(node.content) ? previousOf(node) : null;
 };
 const hasRequest = node => typeof node.attrs.request === 'string';
 
@@ -106,6 +115,33 @@ function lastVisitHint(editor, text) {
   };
 }
 
+/** Puts the last answer back over the field's text, as one Undo step of its own. */
+function putBackPrevious(editor, pos) {
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  const done = editor.chain().focus().takePrevious(pos, { replace: true }).run();
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return done;
+}
+
+function lastVisitControl(editor, text) {
+  return (_view, getPos) => {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'emeds-put-back';
+    control.tabIndex = -1;
+    control.textContent = 'Last visit';
+    control.title = text;
+    control.setAttribute('aria-label', 'Use the last visit\'s answer');
+    control.addEventListener('mousedown', event => event.preventDefault());
+    control.addEventListener('click', () => {
+      const $at = editor.state.doc.resolve(getPos());
+      const before = $at.nodeBefore;
+      if (before?.type.name === 'variable' && replaceable(editor.schema, before)) putBackPrevious(editor, $at.pos - before.nodeSize);
+    });
+    return control;
+  };
+}
+
 /** In a note: the last visit's answer, taken with one key or click, and the line of a request to the AI. */
 export const FollowupFields = Extension.create({
   name: 'followupFields',
@@ -148,7 +184,8 @@ export const FollowupFields = Extension.create({
           input?.focus();
           return !!input;
         }
-        return editor.commands.takePrevious(field.pos);
+        if (editor.commands.takePrevious(field.pos)) return true;
+        return !!replaceable(editor.schema, field.node) && putBackPrevious(editor, field.pos);
       },
     };
   },
@@ -169,6 +206,12 @@ export const FollowupFields = Extension.create({
               if (isBlank(node) && !CHOSEN.includes(node.attrs.kind) && previousContent(doc.type.schema, node)) {
                 decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitHint(editor, previous), {
                   key: `last-answer-${previous}`, side: 1, ignoreSelection: true, stopEvent: () => true,
+                }));
+              }
+              const replaced = replaceable(doc.type.schema, node);
+              if (replaced) {
+                decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitControl(editor, replaced), {
+                  key: `last-visit-${replaced}`, side: 1, ignoreSelection: true, stopEvent: () => true,
                 }));
               }
               if (requests && hasRequest(node)) {

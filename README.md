@@ -191,6 +191,8 @@ const editor = createDocumentEditor({
   - `previous`: the last visit's answer of an Ask again field, written by the server; the field itself is blank. A
     dropdown lists it first, marked "last visit"; beside a blank text, date or checkbox field it shows as a button, and
     Alt+Enter takes it, only into a blank field and only when the field can hold it (`***` is no answer). Taken, it is the doctor's answer: source `{ id: null, kind: 'doctor' }`.
+    When the server rewrote a field and kept the doctor's last text in `previous`, a quiet "Last visit" button beside the
+    filled text, date or checkbox field (its title is that text) and Alt+Enter put it back as plain text, in one Undo step, as the doctor's, keeping `previous`. It shows only in an editable note, when the field can take it and its text differs; a dropdown keeps its list.
   - `request`: the doctor's request to the AI for one field in a section of their own. With
     `createDocumentEditor({ requests: true })`, `newSection` in a note puts a blank text field (key `own_<12 hex>`,
     `request: ''`) under the heading, with the line "Tell the AI what to write here" above it; Alt+Enter in the field

@@ -13,12 +13,17 @@ import { FILL } from './transactions.js';
  *   with their marks (a statement's `source` mark among them). `source`: a field's own source after the change; none
  *   when left out. Not for a block.
  * @typedef {'not_editable' | 'missing' | 'changed' | 'not_a_place' | 'invalid' | 'duplicate'} Failure
- *   `missing` and `changed`: the note changed there since the proposal. The others never apply.
+ *   `missing` and `changed`: the note changed there since the proposal. `not_editable`: also a template. The others
+ *   never apply.
  */
 
 const INLINE = ['text', 'hardBreak'];
 
+const lines = text => String(text ?? '').replace(/\r\n?/g, '\n');
 const textOf = node => node.textBetween(0, node.content.size, '\n', '\n');
+const isBlankLine = node => node.type.name === 'paragraph' && !textOf(node).trim();
+const isTemplate = schema => !!schema.nodes.variable.spec.atom;
+const sameSource = (a, b) => (a?.id ?? null) === (b?.id ?? null) && (a?.kind ?? null) === (b?.kind ?? null);
 const onlyText = node => node.content.content.every(child => INLINE.includes(child.type.name));
 const isTextField = node => node.type.name === 'variable' && (node.attrs.kind || 'text') === 'text' && !node.type.spec.atom;
 const isTextLine = node => node.type.name === 'paragraph' && onlyText(node);
@@ -89,12 +94,15 @@ const undoOf = (change, node, after) => ({
 /**
  * Applies `changes` (see Change) as one step, which one Undo takes back, or none of them: every place must exist, be a
  * text field or a top-level line of text only, and read `before` now. New sources stay on; text without a source mark
- * has none. Returns `{ applied: true, undo }`, where `undo` are the changes that put the places back as they were, or
+ * has none. A place that would stay as it is is left alone, and with nothing to change there is no Undo step. Returns
+ * `{ applied: true, undo }`, where `undo` are the changes that put the changed places back as they were, or
  * `{ applied: false, failed: [{ index, reason }] }`, `index` into `changes`, `reason` a Failure.
  */
 export function applyChanges(editor, changes) {
   const { state, view } = editor;
-  if (!editor.isEditable) return { applied: false, failed: changes.map((_change, index) => ({ index, reason: 'not_editable' })) };
+  if (!editor.isEditable || isTemplate(state.schema)) {
+    return { applied: false, failed: changes.map((_change, index) => ({ index, reason: 'not_editable' })) };
+  }
   const failed = [];
   const targets = [];
   const taken = new Set();
@@ -103,7 +111,7 @@ export function applyChanges(editor, changes) {
     const content = typeof found === 'object' && contentOf(state.schema, found.node, change.content);
     let reason = typeof found === 'string' ? found : null;
     if (!reason && taken.has(found.pos)) reason = 'duplicate';
-    else if (!reason && textOf(found.node) !== String(change.before ?? '').replace(/\r\n?/g, '\n')) reason = 'changed';
+    else if (!reason && lines(textOf(found.node)) !== lines(change.before)) reason = 'changed';
     else if (!reason && !content) reason = 'invalid';
     if (reason) failed.push({ index, reason });
     else {
@@ -115,7 +123,8 @@ export function applyChanges(editor, changes) {
 
   const undo = [];
   const { tr } = state;
-  targets.sort((a, b) => b.pos - a.pos).forEach(({ pos, node, change, content }) => {
+  const unchanged = ({ node, change, content }) => node.content.eq(content) && (!change.field || sameSource(node.attrs.source, change.source));
+  targets.filter(target => !unchanged(target)).sort((a, b) => b.pos - a.pos).forEach(({ pos, node, change, content }) => {
     tr.replaceWith(pos + 1, pos + node.nodeSize - 1, content);
     if (change.field) tr.setNodeAttribute(pos, 'source', change.source ?? null);
     undo.push({ at: changes.indexOf(change), change: undoOf(change, node, textOf(tr.doc.nodeAt(pos))) });
@@ -130,9 +139,11 @@ export function applyChanges(editor, changes) {
 
 /** The places (see Place) the selection touches, in document order: a caret's, or every one a range covers part of. */
 export function placesAt(editor) {
-  const { doc, selection } = editor.state;
+  const { doc, selection, schema } = editor.state;
   const { from, to, empty } = selection;
+  if (isTemplate(schema)) return [];
   return placesOf(doc)
+    .filter(({ node }) => !isBlankLine(node))
     .filter(({ pos, node }) => {
       const [start, end] = [pos + 1, pos + node.nodeSize - 1];
       if (empty || start === end) return from <= end && to >= start;

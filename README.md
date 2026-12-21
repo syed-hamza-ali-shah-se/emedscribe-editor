@@ -192,10 +192,12 @@ const editor = createDocumentEditor({
   own `source` becomes the change's `source`, none when left out. Returns `{ applied: true, undo }`, `undo` being the
   changes that put the places back as they were (their content, marks and field sources), to apply as a step of its own
   after later edits; or `{ applied: false, failed: [{ index, reason }] }` when any place is `missing` or `changed` since
-  (ask again), `not_a_place`, `invalid` content, a `duplicate`, or the editor is `not_editable`. Unlike `fillFields`
+  (ask again), `not_a_place`, `invalid` content, a `duplicate`, or the editor is `not_editable` (also a template). A
+  place that would stay as it is is left alone; with nothing to change there is no Undo step and `undo` is `[]`. Unlike `fillFields`
   it changes a field the cursor is in: it runs on the doctor's Accept.
 - **What a selection is about:** `placesAt(editor)` lists the places the selection touches, in the same address shape and
-  document order: a caret's place, or every place a range covers part of; `[]` outside any.
+  document order: a caret's place, or every place a range covers part of; `[]` outside any and in a template. Blank
+  lines are not listed; blank text fields are.
 - **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
   the document is opened, and the next save leaves it out.
 - **Follow-ups:** three field attributes, each left out of a saved document until it has a value, so a document without

@@ -192,6 +192,56 @@ describe('applyChanges', () => {
     expect(fieldNode('course', 1).node.textContent).toBe('Second.');
   });
 
+  it('refuses everything in a template', () => {
+    editor = createDocumentEditor({ content: note(), mode: 'template' });
+    const before = json();
+    expect(applyChanges(editor, [{ ...line, content: [] }, { ...course, content: [] }])).toEqual({
+      applied: false, failed: [{ index: 0, reason: 'not_editable' }, { index: 1, reason: 'not_editable' }],
+    });
+    expect(json()).toEqual(before);
+  });
+
+  it('matches before against stored text holding \\r', () => {
+    open(doc(p('b1', field('x', {}, t('One\r\nTwo\rThree')))));
+    const x = { field: { key: 'x', index: 0 } };
+    expect(applyChanges(editor, [{ ...x, before: 'One\r\nTwo\rThree', content: [t('Done.')] }]).applied).toBe(true);
+    expect(fieldNode('x').node.textContent).toBe('Done.');
+  });
+
+  it('leaves a place that would stay as it is, and with nothing to change adds no step', () => {
+    open();
+    let updates = 0;
+    editor.on('update', () => { updates += 1; });
+    const same = [{ ...line, content: [t(line.before)] }, { field: { key: 'plan', index: 0 }, before: 'Rest.', source: r1, content: [t('Rest.')] }];
+    expect(applyChanges(editor, same)).toEqual({ applied: true, undo: [] });
+    expect(updates).toBe(0);
+    expect(editor.can().undo()).toBe(false);
+    const { undo } = applyChanges(editor, [...same, { ...course, content: [t('Fell.')] }]);
+    expect(undo).toEqual([expect.objectContaining({ field: course.field, before: 'Fell.' })]);
+    editor.commands.undo();
+    expect(editor.can().undo()).toBe(false);
+  });
+
+  it('refuses its undo after a later edit in the place, and touches nothing', () => {
+    open();
+    const { undo } = applyChanges(editor, [{ ...line, content: [t('Short.')] }]);
+    editor.commands.setTextSelection(caretAfter('Short'));
+    editor.commands.insertContent('er');
+    const edited = json();
+    expect(applyChanges(editor, undo)).toEqual({ applied: false, failed: [{ index: 0, reason: 'changed' }] });
+    expect(json()).toEqual(edited);
+  });
+
+  it('addresses lines by index and before in a document loaded without block ids', () => {
+    const bare = doc(...note().content.map(block => ({ ...block, attrs: { ...block.attrs, blockId: null } })));
+    open(bare);
+    expect(json().content.map(block => block.attrs.blockId)).toEqual(Array(6).fill(null));
+    expect(applyChanges(editor, [{ block: { id: null, index: 0 }, before: '', content: [] }]).failed[0].reason).toBe('not_a_place');
+    expect(applyChanges(editor, [{ block: { id: null, index: 1 }, before: 'Other.', content: [] }]).failed[0].reason).toBe('changed');
+    expect(applyChanges(editor, [{ block: { id: null, index: 1 }, before: line.before, content: [t('Short.')] }]).applied).toBe(true);
+    expect(editor.state.doc.child(1).textContent).toBe('Short.');
+  });
+
   it('leaves no source ids in the copied note', () => {
     open();
     applyChanges(editor, [{ ...line, content: [marked(t('Coughs.'), c1)] }]);
@@ -231,6 +281,19 @@ describe('placesAt', () => {
       { field: { key: 'mood', index: 0 } },
       { field: { key: 'course', index: 1 } },
     ]);
+  });
+
+  it('skips blank lines but not blank fields, and is nothing in a template', () => {
+    const page = doc(p('b1', t('Top')), p('b2'), p('b3', t('  ')), p('b4', t('Seen: '), field('seen')), p('b5', t('End')));
+    open(page);
+    editor.commands.selectAll();
+    expect(placesAt(editor)).toEqual([
+      { block: { id: 'b1', index: 0 } }, { field: { key: 'seen', index: 0 } }, { block: { id: 'b5', index: 4 } },
+    ]);
+    editor.destroy();
+    editor = createDocumentEditor({ content: page, mode: 'template' });
+    editor.commands.selectAll();
+    expect(placesAt(editor)).toEqual([]);
   });
 
   it('does not take a line the range only ends at', () => {

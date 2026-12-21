@@ -2,11 +2,13 @@
 // section of their own.
 
 import { Extension } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { Fragment } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { contentFor } from './fill.js';
 import { FILL } from './transactions.js';
-import { BLANK } from './values.js';
+import { BLANK, CHECKED } from './values.js';
 
 export const DOCTOR_SOURCE = { id: null, kind: 'doctor' };
 export const REQUEST_LABEL = 'Tell the AI what to write here';
@@ -23,6 +25,25 @@ const previousContent = (schema, node) => {
   const previous = previousOf(node);
   const content = previous && contentFor(schema, node, { value: previous });
   return content?.length ? content : null;
+};
+/** The last answer of a field with other text in it, which the doctor may put back; null when there is none. */
+const replaceable = (schema, node) => {
+  if (CHOSEN.includes(node.attrs.kind) || isBlank(node)) return null;
+  const content = previousContent(schema, node);
+  const text = fragment => fragment.textBetween(0, fragment.size, '\n', '\n').trim();
+  return content && text(Fragment.from(content)) !== text(node.content) ? previousOf(node) : null;
+};
+/** Its text came from a source other than the doctor: the field's own, or a statement's. */
+const fromSource = node => {
+  const other = source => source && source.kind !== 'doctor';
+  let found = other(node.attrs.source);
+  node.descendants(child => { found ||= child.marks.some(mark => mark.type.name === 'source' && other(mark.attrs)); });
+  return !!found;
+};
+/** The last answer as the button names it: a checkbox's as a word. */
+const previousTitle = (schema, node) => {
+  if (node.attrs.kind !== 'checkbox') return previousOf(node);
+  return previousContent(schema, node)[0].text === CHECKED ? 'Checked' : 'Not checked';
 };
 const hasRequest = node => typeof node.attrs.request === 'string';
 
@@ -106,6 +127,39 @@ function lastVisitHint(editor, text) {
   };
 }
 
+/** Puts the last answer back over the field's text, as one Undo step of its own. */
+function putBackPrevious(editor, pos) {
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  const done = editor.chain().focus().takePrevious(pos, { replace: true }).run();
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return done;
+}
+
+function lastVisitControl(editor, text) {
+  return (_view, getPos) => {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'emeds-put-back';
+    control.contentEditable = 'false';
+    control.textContent = 'Last visit';
+    control.title = text;
+    control.setAttribute('aria-label', 'Use last visit\'s answer');
+    const putBack = () => {
+      const $at = editor.state.doc.resolve(getPos());
+      const before = $at.nodeBefore;
+      if (before?.type.name === 'variable' && replaceable(editor.schema, before)) putBackPrevious(editor, $at.pos - before.nodeSize);
+    };
+    control.addEventListener('mousedown', event => event.preventDefault());
+    control.addEventListener('click', putBack);
+    control.addEventListener('keydown', event => {
+      if (!['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      putBack();
+    });
+    return control;
+  };
+}
+
 /** In a note: the last visit's answer, taken with one key or click, and the line of a request to the AI. */
 export const FollowupFields = Extension.create({
   name: 'followupFields',
@@ -148,7 +202,8 @@ export const FollowupFields = Extension.create({
           input?.focus();
           return !!input;
         }
-        return editor.commands.takePrevious(field.pos);
+        if (editor.commands.takePrevious(field.pos)) return true;
+        return fromSource(field.node) && !!replaceable(editor.schema, field.node) && putBackPrevious(editor, field.pos);
       },
     };
   },
@@ -169,6 +224,12 @@ export const FollowupFields = Extension.create({
               if (isBlank(node) && !CHOSEN.includes(node.attrs.kind) && previousContent(doc.type.schema, node)) {
                 decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitHint(editor, previous), {
                   key: `last-answer-${previous}`, side: 1, ignoreSelection: true, stopEvent: () => true,
+                }));
+              }
+              const replaced = replaceable(doc.type.schema, node);
+              if (replaced) {
+                decorations.push(Decoration.widget(pos + node.nodeSize, lastVisitControl(editor, previousTitle(doc.type.schema, node)), {
+                  key: `last-visit-${replaced}`, side: 1, ignoreSelection: true, stopEvent: () => true,
                 }));
               }
               if (requests && hasRequest(node)) {

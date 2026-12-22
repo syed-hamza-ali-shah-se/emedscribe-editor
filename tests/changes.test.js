@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, applyChanges, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText,
+  BLANK, CHECKED, UNCHECKED, applyChanges, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, p, t } from './helpers.js';
 
@@ -116,7 +116,6 @@ describe('applyChanges', () => {
   });
 
   it.each([
-    ['a dropdown', { field: { key: 'lungs', index: 0 }, before: 'Clear' }, 'not_a_place'],
     ['a heading', { block: { id: 'b4', index: 3 }, before: 'Exam' }, 'not_a_place'],
     ['a table', { block: { id: 'b5', index: 4 }, before: 'Mood\tCalm' }, 'not_a_place'],
     ['a line holding fields', { block: { id: 'b1', index: 0 }, before: '' }, 'not_a_place'],
@@ -250,6 +249,138 @@ describe('applyChanges', () => {
   });
 });
 
+describe('fields that are chosen, not typed', () => {
+  const doctor = { id: null, kind: 'doctor' };
+  const chosen = () => doc(p('b1',
+    field('code', { kind: 'select', options: ['Full code', 'DNR'], source: r1 }, t('Full code')),
+    field('aids', { kind: 'multiselect', options: ['Cane', 'Walker'] }, t('Walker, Cane')),
+    field('seen', { kind: 'checkbox' }, t(UNCHECKED)),
+    field('on', { kind: 'date' }, t(BLANK)),
+  ));
+  const change = (key, before, value, source) => ({ field: { key, index: 0 }, before, content: value ? [t(value)] : [], source });
+
+  it('are all set in one step, which Undo and undoChanges take back exactly', () => {
+    open(chosen());
+    const before = json();
+    const { applied, undo } = applyChanges(editor, [
+      change('code', 'Full code', 'DNR', doctor), change('aids', 'Walker, Cane', 'Cane, Crutch', c1),
+      change('seen', UNCHECKED, CHECKED, doctor), change('on', BLANK, '02/29/2024', doctor),
+    ]);
+    expect(applied).toBe(true);
+    expect(toDocumentText(json())).toBe(`DNRCane, Crutch${CHECKED}02/29/2024`);
+    expect(['code', 'aids', 'seen', 'on'].map(key => fieldNode(key).node.attrs.source)).toEqual([doctor, c1, doctor, doctor]);
+    editor.commands.undo();
+    expect(json()).toEqual(before);
+    editor.commands.redo();
+    expect(undoChanges(editor, JSON.parse(JSON.stringify(undo))).applied).toBe(true);
+    expect(json()).toEqual(before);
+  });
+
+  it.each([
+    ['a dropdown with choices out of order', 'aids', 'Walker, Cane', [t('Walker, Cane')]],
+    ['a dropdown with a line break', 'code', 'Full code', [t('DNR'), br()]],
+    ['a dropdown with a source inside', 'code', 'Full code', [marked(t('DNR'), c1)]],
+    ['a checkbox with a word', 'seen', UNCHECKED, [t('Yes')]],
+    ['a date that is none', 'on', BLANK, [t('02/30/2024')]],
+    ['a date written otherwise', 'on', BLANK, [t('2024-02-01')]],
+  ])('refuse %s', (_name, key, before, content) => {
+    open(chosen());
+    expect(applyChanges(editor, [{ field: { key, index: 0 }, before, content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
+  });
+
+  it.each(['', BLANK])('can be made blank with "%s"', value => {
+    open(chosen());
+    expect(applyChanges(editor, [change('code', 'Full code', value), change('seen', UNCHECKED, value), change('on', BLANK, value)]).applied).toBe(true);
+    expect(fieldNode('code').node.textContent).toBe(value);
+  });
+});
+
+describe('lines in tables and lists', () => {
+  const list = (...lines) => ({ type: 'bulletList', attrs: { blockId: 'b2' }, content: lines.map(content => ({ type: 'listItem', content })) });
+  const nested = () => doc(
+    { type: 'table', attrs: { blockId: 'b1' }, content: [
+      { type: 'tableRow', content: [cell(t('Bed')), cell(t('Needs help'))] },
+      { type: 'tableRow', content: [cell(t('Gait')), cell(field('gait', {}, t('Slow')))] },
+    ] },
+    list([p(null, t('One'))], [p(null, t('Two')), { type: 'bulletList', content: [{ type: 'listItem', content: [p(null, t('Two a'))] }] }]),
+  );
+  const inTable = { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'Needs help' };
+  const inList = { block: { id: 'b2', index: 1, path: [1, 1, 0, 0] }, before: 'Two a' };
+
+  it('are changed by path in one step, taken back exactly', () => {
+    open(nested());
+    const before = json();
+    const { undo } = applyChanges(editor, [{ ...inTable, content: [marked(t('Walks alone'), c1)] }, { ...inList, content: [t('Two b')] }]);
+    expect(toDocumentText(json())).toBe('Bed | Walks alone\nGait | Slow\n- One\n- Two\n  - Two b');
+    const after = json();
+    editor.commands.undo();
+    expect(json()).toEqual(before);
+    editor.commands.redo();
+    expect(json()).toEqual(after);
+    expect(undoChanges(editor, undo).applied).toBe(true);
+    expect(json()).toEqual(before);
+  });
+
+  it.each([
+    ['a row that is not there', { ...inTable.block, path: [5, 0, 0] }, 'missing'],
+    ['a cell itself', { ...inTable.block, path: [0, 1] }, 'not_a_place'],
+    ['a line holding a field', { ...inTable.block, path: [1, 1, 0] }, 'not_a_place'],
+    ['a path that is none', { ...inTable.block, path: ['0'] }, 'invalid'],
+    ['a line that reads otherwise', { ...inTable.block, path: [0, 0, 0] }, 'changed'],
+  ])('refuse %s', (_name, block, reason) => {
+    open(nested());
+    expect(applyChanges(editor, [{ block, before: 'Needs help', content: [] }]).failed).toEqual([{ index: 0, reason }]);
+  });
+
+  it('have the address that placesAt gives', () => {
+    open(nested());
+    editor.commands.setTextSelection(caretAfter('Needs'));
+    expect(placesAt(editor)).toEqual([{ block: inTable.block }]);
+    editor.commands.setTextSelection(caretAfter('Two a'));
+    expect(placesAt(editor)).toEqual([{ block: inList.block }]);
+  });
+});
+
+describe('undoChanges', () => {
+  it('puts back what applyChanges would refuse: text as it was stored', () => {
+    open(doc(p('b1', field('seen', { kind: 'checkbox' }, t('yes')), field('x', {}, t('One\rTwo')))));
+    const before = json();
+    const { undo } = applyChanges(editor, [
+      { field: { key: 'seen', index: 0 }, before: 'yes', content: [t(CHECKED)] },
+      { field: { key: 'x', index: 0 }, before: 'One\nTwo', content: [t('Three')] },
+    ]);
+    expect(applyChanges(editor, undo).applied).toBe(false);
+    expect(undoChanges(editor, undo).applied).toBe(true);
+    expect(json()).toEqual(before);
+  });
+});
+
+describe('the doctor\'s value', () => {
+  const doctor = { id: null, kind: 'doctor' };
+  it('is named "Your value" in the note and nowhere in the copy, until it is edited by hand', () => {
+    open();
+    applyChanges(editor, [{ ...course, content: [marked(t('BP 130/80.'), doctor), t(' Rest.')] }]);
+    const shown = editor.view.dom.querySelector('.emeds-your-value');
+    expect([shown.textContent, shown.title]).toEqual(['BP 130/80.', 'Your value']);
+    editor.commands.selectAll();
+    const { dom, text } = editor.view.serializeForClipboard(editor.state.selection.content());
+    expect(dom.innerHTML + text + toDocumentHtml(json())).not.toMatch(/your.value/i);
+    editor.commands.setTextSelection(caretAfter('BP 13'));
+    editor.commands.insertContent('5');
+    expect(editor.view.dom.querySelector('.emeds-your-value')).toBeNull();
+  });
+
+  it('stays the doctor\'s when it is cut and pasted', () => {
+    open();
+    applyChanges(editor, [{ ...line, content: [marked(t('BP 130/80.'), doctor)] }]);
+    const from = caretAfter('BP 130/80.') - 10;
+    editor.commands.setTextSelection({ from, to: from + 10 });
+    const { dom } = editor.view.serializeForClipboard(editor.state.selection.content());
+    editor.view.pasteHTML(dom.innerHTML, new Event('paste'));
+    expect(json().content[1].content).toEqual([marked(t('BP 130/80.'), doctor)]);
+  });
+});
+
 describe('placesAt', () => {
   const at = (from, to = from) => {
     editor.commands.setTextSelection({ from, to });
@@ -270,14 +401,16 @@ describe('placesAt', () => {
     expect(at(caretAfter('Fell'), caretAfter('Walks'))).toEqual([{ field: { key: 'course', index: 0 } }]);
   });
 
-  it('is every place a range touches, in order, skipping dropdowns and headings', () => {
+  it('is every place a range touches, in order, dropdowns and table lines too, skipping headings', () => {
     open();
     expect(at(caretAfter('Eats'), caretAfter('Res'))).toEqual([
       { field: { key: 'course', index: 0 } },
       { block: { id: 'b2', index: 1 } },
+      { field: { key: 'lungs', index: 0 } },
       { field: { key: 'plan', index: 0 } },
     ]);
     expect(at(caretAfter('Exa'), caretAfter('Sec'))).toEqual([
+      { block: { id: 'b5', index: 4, path: [0, 0, 0] } },
       { field: { key: 'mood', index: 0 } },
       { field: { key: 'course', index: 1 } },
     ]);

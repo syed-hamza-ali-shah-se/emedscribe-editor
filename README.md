@@ -183,21 +183,26 @@ const editor = createDocumentEditor({
   `MM/DD/YYYY`. Returns each key in one list: `filled` (at least one of its fields was), `rejected` (a blank field can't
   hold the value; it stays blank) or `kept` (its fields have text, the doctor is in them, or nothing can be filled).
 - **Changes the doctor accepts:** `applyChanges(editor, changes)` replaces the text of places, all as one Undo step, or
-  nothing. A change is `{ field: { key, index }, before, content, source? }` (the `index`th field with that key, from 0,
+  nothing. It runs on the doctor's Accept. A change is `{ field: { key, index }, before, content, source? }` (the `index`th field with that key, from 0,
   in document order) or `{ block: { id, index }, before, content }` (the top-level block with that `blockId`; by its
-  `index` only when `id` is null). A place is a text field or a top-level paragraph of only text and line breaks;
-  dropdowns, checkboxes, dates, headings, tables and lines holding fields are refused. `before` is the place's text now,
+  `index` only when `id` is null). A line inside a table or list has its block's `id` and `index` and a `path` of child
+  numbers down to it: `[row, cell, line]`, `[item, line]`. A place is a field of any kind or a paragraph of only text and
+  line breaks; headings, whole tables and lines holding fields are refused. A dropdown takes the text its menu would write
+  (the template's choices in its order, then other text, joined by `, `), a checkbox `☑` or `☐`, a date a real
+  `MM/DD/YYYY`; each also takes blank (`[]` or `***`), and no `source` mark: its source is the field's. `before` is the place's text now,
   line breaks as `\n`; `content` its new inline JSON, text and `hardBreak` only, each with its marks. Text with a `source`
   mark keeps it (the `fillFields` rule: written sources stay on); text without one has none, like typed text. A field's
   own `source` becomes the change's `source`, none when left out. Returns `{ applied: true, undo }`, `undo` being the
-  changes that put the places back as they were (their content, marks and field sources), to apply as a step of its own
-  after later edits; or `{ applied: false, failed: [{ index, reason }] }` when any place is `missing` or `changed` since
+  changes that put the places back as they were (their content, marks and field sources), to apply with
+  `undoChanges(editor, undo)` as a step of its own after later edits (it takes content as it was stored, where
+  `applyChanges` refuses an old dropdown text its menu would not write); or `{ applied: false, failed: [{ index, reason }] }` when any place is `missing` or `changed` since
   (ask again), `not_a_place`, `invalid` content, a `duplicate`, or the editor is `not_editable` (also a template). A
   place that would stay as it is is left alone; with nothing to change there is no Undo step and `undo` is `[]`. Unlike `fillFields`
-  it changes a field the cursor is in: it runs on the doctor's Accept.
+  it changes a field the cursor is in. A statement with a source mark `{ id: null, kind: 'doctor' }` is underlined blue
+  and titled "Your value"; the look is not copied out.
 - **What a selection is about:** `placesAt(editor)` lists the places the selection touches, in the same address shape and
   document order: a caret's place, or every place a range covers part of; `[]` outside any and in a template. Blank
-  lines are not listed; blank text fields are.
+  lines are not listed; blank fields are.
 - **No instruction per field:** the template's instructions are one text. A field's old `instruction` is dropped when
   the document is opened, and the next save leaves it out.
 - **Follow-ups:** three field attributes, each left out of a saved document until it has a value, so a document without

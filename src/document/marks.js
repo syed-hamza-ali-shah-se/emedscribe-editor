@@ -60,7 +60,7 @@ export const SourceMark = Mark.create({
   },
 
   parseHTML() {
-    return [{ tag: 'span[data-source-id]' }];
+    return [{ tag: 'span[data-source-id]' }, { tag: 'span[data-source-kind="doctor"]' }]; // the doctor's has no id
   },
 
   renderHTML({ HTMLAttributes }) {

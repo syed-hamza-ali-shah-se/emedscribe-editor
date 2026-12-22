@@ -1,9 +1,10 @@
 // @emedscribe/editor/document — the Word-like editor. Needs the @tiptap extension packages listed in package.json.
 
-export { applyChanges, placesAt } from './changes.js';
+export { applyChanges, undoChanges } from './changes.js';
 export { createDocumentEditor } from './createDocumentEditor.js';
 export { FIELD_KINDS, FOLLOWUP_RULES } from './DocumentVariable.js';
 export { fillFields } from './fill.js';
+export { placesAt } from './places.js';
 export { goToBlank, selectSource, sourceAt } from './plugins.js';
 export { missingSections, sectionsOf } from './sections.js';
 export { toDocumentHtml, toDocumentText } from './output.js';

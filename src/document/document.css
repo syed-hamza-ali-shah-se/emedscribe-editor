@@ -71,6 +71,10 @@
 .emeds-source { border-bottom: 1px dotted #6b7280; cursor: pointer; }
 .emeds-source:hover { background-color: #ecfdf5; border-bottom-color: #047857; }
 
+/* The doctor's own words, given to the chat */
+.emeds-source[data-source-kind='doctor']:not(.emeds-variable) { border-bottom: none; cursor: inherit; }
+.emeds-your-value { border-bottom: 1px solid #60a5fa; }
+
 /* --- Follow-ups --- */
 
 .emeds-document .emeds-last-visit { color: #6b7280; font-style: italic; border-bottom: 1px dashed #9ca3af; }

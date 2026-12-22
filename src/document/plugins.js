@@ -79,6 +79,9 @@ function withoutPartialSources(slice, { state }) {
 const LAST_VISIT = 'last_visit';
 const LAST_VISIT_NAME = { title: 'From last visit', 'aria-description': 'From last visit' };
 
+// A statement in the doctor's own words, given to the chat.
+const YOUR_VALUE = { class: 'emeds-your-value', title: 'Your value', 'aria-description': 'Your value' };
+
 const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
 
 const isBreak = node => node?.type.name === 'hardBreak';
@@ -194,6 +197,7 @@ export const SourceGuard = Extension.create({
           decorations({ doc }) {
             const decorations = statementsOf(doc).flatMap(({ from, to, source, mark }) => {
               const lastVisit = source.kind === LAST_VISIT;
+              if (mark && source.kind === 'doctor') return [Decoration.inline(from, to, YOUR_VALUE)];
               if (mark) return lastVisit ? [Decoration.inline(from, to, { class: 'emeds-last-visit', ...LAST_VISIT_NAME })] : [];
               return [Decoration.node(from, to, {
                 class: lastVisit ? 'emeds-source emeds-last-visit' : 'emeds-source',

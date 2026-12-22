@@ -1,6 +1,6 @@
 import { closeHistory } from '@tiptap/pm/history';
 import { textToInline } from '../core/doc.js';
-import { composeVariableValue } from '../core/values.js';
+import { composeVariableValue, parseVariableValue } from '../core/values.js';
 import { FILL } from './transactions.js';
 import { BLANK, CHECKED, UNCHECKED } from './values.js';
 
@@ -26,6 +26,14 @@ function textFor({ kind, options }, value) {
   if (kind === 'checkbox') return { true: CHECKED, false: UNCHECKED, [CHECKED]: CHECKED, [UNCHECKED]: UNCHECKED }[value] ?? null;
   if (kind === 'date') return typeof value === 'string' && isDate(value) ? value : null;
   return typeof value === 'string' ? value.trim() && lines(value) : null;
+}
+
+/** Whether a field that isn't free text can hold `text` as it is: a blank, or what a click in it would write. */
+export function holds(attrs, text) {
+  if (text === BLANK) return true;
+  const { selected, custom } = parseVariableValue(text, attrs.options);
+  const isChoice = ['select', 'multiselect'].includes(attrs.kind);
+  return textFor(attrs, isChoice ? [...selected, custom] : text) === text;
 }
 
 /** A field's new content for `answer` (see fillFields), or null when the field can't hold it. */

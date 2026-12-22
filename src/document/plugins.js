@@ -5,7 +5,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { goToBlank as goToSlot } from '../plugins/tabNavigation.js';
 import { FILL, restoresDocument } from './transactions.js';
-import { BLANK } from './values.js';
+import { BLANK, sameSource } from './values.js';
 
 /** Selects the next (or previous) blank field or `***`; false when there is none. */
 export const goToBlank = (editor, backwards = false) => goToSlot(editor, backwards, { insideFields: true });
@@ -81,8 +81,6 @@ const LAST_VISIT_NAME = { title: 'From last visit', 'aria-description': 'From la
 
 // A statement in the doctor's own words, given to the chat.
 const YOUR_VALUE = { class: 'emeds-your-value', title: 'Your value', 'aria-description': 'Your value' };
-
-const sameSource = (a, b) => a?.id === b?.id && a?.kind === b?.kind;
 
 const isBreak = node => node?.type.name === 'hardBreak';
 

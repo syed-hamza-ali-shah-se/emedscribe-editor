@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   BLANK, CHECKED, UNCHECKED, applyChanges, createDocumentEditor, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
-import { b, br, doc, p, t } from './helpers.js';
+import { b, br, doc, guarded, p, t } from './helpers.js';
 
 const file = { id: 'n-1', kind: 'file' };
 const field = (key, attrs = {}, ...content) => ({
@@ -44,12 +44,13 @@ const move = (names, after) => ({ do: 'move', blocks: names.map(at), after: afte
 const remove = names => ({ do: 'remove', blocks: names.map(at), after: null, content: null, before: before(names) });
 const insert = (after, ...content) => ({ do: 'insert', blocks: [], after: after && at(after), content, before: '' });
 const rename = (id, text) => ({ do: 'heading', blocks: [at(id)], after: null, content: [{ type: 'heading', content: [t(text)] }], before: before([id]) });
+const apply = (changes, steps) => applyChanges(editor, changes, guarded(ids(), steps));
 const stored = value => JSON.parse(JSON.stringify(value));
 
 /** One history step, taken back exactly by Undo, by undoChanges, and brought again by applying what that returns. */
 function expectExact(changes, steps) {
   const [was, start] = [json(), JSON.stringify(json())];
-  const result = applyChanges(editor, changes, steps);
+  const result = apply(changes, steps);
   expect(result).toMatchObject({ applied: true });
   const [now, end] = [json(), JSON.stringify(json())];
   toDocumentHtml(now);
@@ -104,7 +105,7 @@ describe('layout steps', () => {
     open();
     const { undoSteps } = expectExact([], [insert('g1', h('new', 'Speech', 3), { type: 'paragraph', content: [marked(t('Slow speech.'), file)] })]);
     expect(ids().slice(10, 12)).toEqual(['new', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
-    expect(undoSteps).toEqual([{ do: 'remove', blocks: [{ id: 'new', index: 10 }, { id: ids()[11], index: 11 }], after: null, content: null, before: 'Speech\nSlow speech.' }]);
+    expect(undoSteps).toEqual([{ do: 'remove', blocks: [{ id: 'new', index: 10 }, { id: ids()[11], index: 11 }], after: null, content: null, before: 'Speech\nSlow speech.', next: 'p' }]);
     expect(json().content[11].content).toEqual([marked(t('Slow speech.'), file)]);
   });
 
@@ -118,7 +119,7 @@ describe('layout steps', () => {
     open();
     const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
     const drug = { field: { key: 'drug', index: 1 }, before: 'Three', content: [t('Four')] };
-    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, before: UNCHECKED, content: [t(CHECKED)] }], [
+    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, count: 1, before: UNCHECKED, content: [t(CHECKED)] }], [
       move(['p', 'p1', 'p2'], 'title'),
       rename('f', 'Mobility'),
       remove(['f', 'f1', 'g', 'g1']),
@@ -151,27 +152,27 @@ describe('layout steps', () => {
     open();
     const was = json();
     const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
-    expect(applyChanges(editor, [line], [move(['a', 'a1', 'a2'], 'm1'), step()])).toEqual({ applied: false, failed: [{ step: 1, reason }] });
+    expect(apply([line], [move(['a', 'a1', 'a2'], 'm1'), step()])).toEqual({ applied: false, failed: [{ step: 1, reason }] });
     expect(json()).toEqual(was);
     expect(editor.can().undo()).toBe(false);
   });
 
   it('never remove the whole note', () => {
     open();
-    expect(applyChanges(editor, [], [remove(ids())])).toEqual({ applied: false, failed: [{ step: 0, reason: 'invalid' }] });
+    expect(apply([], [remove(ids())])).toEqual({ applied: false, failed: [{ step: 0, reason: 'invalid' }] });
   });
 
   it('say which change and which step fail, and refuse all in a note that can\'t be edited', () => {
     open();
     const stale = { block: at('f1'), before: 'Sits.', content: [] };
-    expect(applyChanges(editor, [stale], [{ ...remove(['a']), before: '' }]).failed).toEqual([{ index: 0, reason: 'changed' }, { step: 0, reason: 'changed' }]);
+    expect(apply([stale], [{ ...remove(['a']), before: '' }]).failed).toEqual([{ index: 0, reason: 'changed' }, { step: 0, reason: 'changed' }]);
     editor.setEditable(false);
-    expect(applyChanges(editor, [stale], [remove(['a'])]).failed).toEqual([{ index: 0, reason: 'not_editable' }, { step: 0, reason: 'not_editable' }]);
+    expect(apply([stale], [remove(['a'])]).failed).toEqual([{ index: 0, reason: 'not_editable' }, { step: 0, reason: 'not_editable' }]);
   });
 
   it('are taken back after an edit elsewhere, and not after one in what they made', () => {
     open();
-    const { undo, undoSteps } = applyChanges(editor, [], [move(['a', 'a1', 'a2'], 'g1'), insert('g1', p('n', t('New.')))]);
+    const { undo, undoSteps } = apply([], [move(['a', 'a1', 'a2'], 'g1'), insert('g1', p('n', t('New.')))]);
     editor.commands.insertContentAt(editor.state.doc.content.size - 1, { type: 'paragraph', content: [t('Typed.')] });
     expect(undoChanges(editor, undo, undoSteps).applied).toBe(true);
     expect(ids().slice(0, 12)).toEqual(note().content.map(block => block.attrs.blockId).slice(0, 12));
@@ -179,17 +180,84 @@ describe('layout steps', () => {
 
     editor.destroy();
     open();
-    const added = applyChanges(editor, [], [insert(null, p('n', t('New.')))]);
+    const added = apply([], [insert(null, p('n', t('New.')))]);
     editor.commands.insertContentAt(1, 'x');
     expect(undoChanges(editor, added.undo, added.undoSteps)).toEqual({ applied: false, failed: [{ step: 0, reason: 'changed' }] });
   });
 
-  it('address blocks by index in a note without ids', () => {
-    open(doc(p(null, t('One')), p(null, t('Two')), p(null, t('Three'))));
-    const { undo, undoSteps } = applyChanges(editor, [], [{ do: 'move', blocks: [{ id: null, index: 2 }], after: null, content: null, before: 'Three' }]);
-    expect(toDocumentText(json())).toBe('Three\nOne\nTwo');
-    expect(undoChanges(editor, undo, undoSteps).applied).toBe(true);
-    expect(toDocumentText(json())).toBe('One\nTwo\nThree');
+  it('are refused in a note whose blocks don\'t each have an id, and without the id of a block', () => {
+    const step = { do: 'move', blocks: [{ id: null, index: 2 }], after: null, content: null, before: 'Three', next: null, after_next: null };
+    [[null, null, null], ['x', 'x', 'y']].forEach(([one, two, three]) => {
+      open(doc(p(one, t('One')), p(two, t('Two')), p(three, t('Three'))));
+      expect(applyChanges(editor, [], [step, step])).toEqual({ applied: false, failed: [{ step: 0, reason: 'no_ids' }] });
+      editor.destroy();
+    });
+    open();
+    expect(applyChanges(editor, [], [step]).failed).toEqual([{ step: 0, reason: 'no_ids' }]);
+    expect(apply([], [{ ...insert('a', p('n', t('x'))), after: { id: null, index: 1 } }]).failed).toEqual([{ step: 0, reason: 'no_ids' }]);
+  });
+
+  it('are refused when they are no list', () => {
+    open();
+    expect(applyChanges(editor, [], 'x')).toEqual({ applied: false, failed: [{ step: 0, reason: 'invalid' }] });
+    expect(applyChanges(editor, {}, {})).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }, { step: 0, reason: 'invalid' }] });
+    expect(applyChanges(editor, [], null)).toEqual({ applied: true, undo: [] });
+  });
+
+  describe('when the doctor typed a line meanwhile', () => {
+    const addAfter = id => {
+      let end = 0;
+      editor.state.doc.forEach((block, pos) => { if (block.attrs.blockId === id) end = pos + block.nodeSize; });
+      editor.commands.insertContentAt(end, { type: 'paragraph', content: [t('Typed.')] });
+    };
+    const medications = ['m', 'm1'];
+
+    it.each([
+      ['a move, at the end of what moves', () => move(medications, 'title'), 'm1'],
+      ['a move, after the place it goes to', () => move(medications, 'f1'), 'f1'],
+      ['a removal, at the end of what goes', () => remove(medications), 'm1'],
+      ['new blocks, where they go', () => insert('m1', p('n', t('New.'))), 'm1'],
+      ['a move of the last section, at the end of the note', () => move(['p', 'p1', 'p2'], 'title'), 'p2'],
+    ])('refuse %s', (_name, step, after) => {
+      open();
+      const steps = guarded(ids(), [step()]);
+      addAfter(after);
+      const typed = json();
+      expect(applyChanges(editor, [], steps)).toEqual({ applied: false, failed: [{ step: 0, reason: 'changed' }] });
+      expect(json()).toEqual(typed);
+    });
+
+    it.each([
+      ['a move, at the end of what moved', () => move(medications, 'g1'), 'm1'],
+      ['a move, where it was', () => move(medications, 'g1'), 'a2'],
+      ['a removal, where it was', () => remove(medications), 'a2'],
+      ['new blocks, after them', () => insert('m1', p('n', t('New.'))), 'n'],
+    ])('refuse the undo of %s', (_name, step, after) => {
+      open();
+      const { undo, undoSteps } = apply([], [step()]);
+      addAfter(after);
+      const typed = json();
+      expect(undoChanges(editor, undo, undoSteps)).toEqual({ applied: false, failed: [{ step: 0, reason: 'changed' }] });
+      expect(json()).toEqual(typed);
+    });
+
+    it('is noticed for a line made with Enter too', () => {
+      open();
+      const steps = guarded(ids(), [remove(['f', 'f1'])]);
+      let end = 0;
+      editor.state.doc.forEach((block, pos) => { if (block.attrs.blockId === 'f1') end = pos + block.nodeSize - 1; });
+      editor.commands.setTextSelection(end);
+      editor.commands.splitBlock();
+      editor.commands.insertContent('Typed.');
+      expect(applyChanges(editor, [], steps).failed).toEqual([{ step: 0, reason: 'changed' }]);
+    });
+
+    it('need the ids of the blocks that follow', () => {
+      open();
+      [move(medications, 'title'), remove(medications), insert('a', p('n', t('New.')))].forEach(step => {
+        expect(applyChanges(editor, [], [step]).failed).toEqual([{ step: 0, reason: 'invalid' }]);
+      });
+    });
   });
 
   it('are exact for 150 random mixed proposals', () => {
@@ -200,8 +268,8 @@ describe('layout steps', () => {
       const changes = [
         { field: { key: 'drug', index: random(2) }, content: [t(`Drug ${round}`)] },
         { block: at('f1'), before: 'Walks.', content: [] },
-        { field: { key: 'aid', index: 0 }, before: 'Walker', content: [t('Cane, Walker')] },
-        { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', content: [t('Solo')] },
+        { field: { key: 'aid', index: 0 }, count: 1, before: 'Walker', content: [t('Cane, Walker')] },
+        { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', block_before: `Aid\nWalker\nAlone\n${UNCHECKED}`, content: [t('Solo')] },
       ].slice(random(4));
       changes.forEach(change => { if (change.field?.key === 'drug') change.before = change.field.index ? 'Three' : 'One\nTwo'; });
 

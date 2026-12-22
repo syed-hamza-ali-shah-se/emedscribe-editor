@@ -7,11 +7,11 @@ import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { clone, inlineText } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { findPlace, isTemplate, kindOf, plainLines, textOf } from './places.js';
+import { findPlace, inlineContent, isTemplate, kindOf, misfit, textOf } from './places.js';
 import { sectionAt, sectionsOf } from './sections.js';
-import { locate, rowsOf, runStep } from './steps.js';
-import { PREVIEW } from './transactions.js';
-import { BLANK } from './values.js';
+import { hasIds, locate, rowsOf, runStep } from './steps.js';
+import { PREVIEW, isLoad } from './transactions.js';
+import { BLANK, plainLines } from './values.js';
 
 const previewKey = new PluginKey('changePreview');
 const MAX_COMPARED = 1_000_000;
@@ -36,7 +36,8 @@ function statementsIn(text) {
 /** What differs, by whole sentences: `{ from, to, text }`, `from` up to `to` in `was` replaced by `text`. */
 function differences(was, now) {
   const [a, b] = [statementsIn(was), statementsIn(now)];
-  const isSame = (i, j) => plainLines(a[i]) === plainLines(b[j]);
+  const [plainA, plainB] = [a.map(plainLines), b.map(plainLines)];
+  const isSame = (i, j) => plainA[i] === plainB[j];
   const size = a.length * b.length > MAX_COMPARED ? 0 : a.length;
   // common[i][j]: the most sentences a from i and b from j have in common, in order
   const common = Array.from({ length: size + 1 }, () => new Uint32Array(b.length + 1));
@@ -139,6 +140,7 @@ function moveLabel(doc, step, row) {
  * block now there that it follows (`after`).
  */
 function spotsOf(doc, steps) {
+  if (!steps.length || !hasIds(doc)) return steps.map(() => null);
   const tr = new Transform(doc);
   const rows = rowsOf(doc).map((row, at) => ({ ...row, at }));
   const startOf = index => positionOf(doc, index);
@@ -178,27 +180,67 @@ function spotsOf(doc, steps) {
   });
 }
 
-/** The preview drawn on `doc`: `spots` holds for each part its position, or null when it doesn't fit the note now. */
-function drawn(doc, preview) {
-  const steps = spotsOf(doc, preview.steps);
-  const spots = [];
-  const decorations = preview.parts.flatMap((part, n) => {
-    const draw = drawing(n, n === preview.current);
-    let spot = null;
-    if (part.in === 'steps') {
-      spot = steps[part.index];
-      spot?.draw(draw);
-    } else {
-      const found = part.change && typeof part.change === 'object' ? findPlace(doc, part.change) : 'invalid';
-      if (typeof found === 'object' && plainLines(textOf(found.node)) === plainLines(part.change.before)) {
-        spot = found;
-        drawText(draw, found, part.change.content || []);
-      }
-    }
-    spots.push(spot ? spot.pos : null);
+/** Where each part goes in `doc`: `{ pos, draw(drawing) }`, null for one that doesn't fit the note as it is. */
+function spotsFor(doc, parts, steps) {
+  const layout = spotsOf(doc, steps);
+  return parts.map(({ in: list, index, change }) => {
+    if (list === 'steps') return layout[index];
+    const found = change && typeof change === 'object' ? findPlace(doc, change) : 'invalid';
+    if (typeof found === 'string' || misfit(doc, change, found)) return null;
+    if (!inlineContent(doc.type.schema, found.node, change.content)) return null;
+    return { pos: found.pos, draw: draw => drawText(draw, found, change.content) };
+  });
+}
+
+/** The blocks whose text the preview depends on. */
+function watchedBlocks(doc, parts, steps) {
+  const named = new Set(steps.flatMap(step => (Array.isArray(step?.blocks) ? step.blocks.map(address => address?.id) : [])));
+  const watched = new Set(doc.content.content.flatMap((block, index) => (named.has(block.attrs.blockId) ? [index] : [])));
+  parts.forEach(({ change }) => {
+    const found = change && typeof change === 'object' ? findPlace(doc, change) : null;
+    if (found?.node) watched.add(found.top);
+  });
+  return watched;
+}
+
+function drawn(doc, { parts, steps, current }, spots = spotsFor(doc, parts, steps)) {
+  const decorations = spots.flatMap((spot, n) => {
+    const draw = drawing(n, n === current);
+    spot?.draw(draw);
     return draw.decorations;
   });
-  return { ...preview, spots, decorations: DecorationSet.create(doc, decorations) };
+  return {
+    parts,
+    steps,
+    current,
+    positions: spots.map(spot => spot?.pos ?? null),
+    watched: watchedBlocks(doc, parts, steps),
+    decorations: DecorationSet.create(doc, decorations),
+  };
+}
+
+function fieldsIn(block) {
+  const keys = [];
+  block.descendants(node => { if (node.type.name === 'variable') keys.push(node.attrs.key); });
+  return JSON.stringify(keys);
+}
+
+/** The preview after an edit: moved along when the edit is only in blocks it doesn't depend on, else drawn again. */
+function followed(preview, tr, was) {
+  const { doc, mapping } = tr;
+  const isElsewhere = doc.childCount === was.childCount && doc.content.content.every((block, index) => {
+    const old = was.child(index);
+    if (block === old) return true;
+    if (preview.watched.has(index) || block.type !== old.type || block.attrs.blockId !== old.attrs.blockId) return false;
+    // A badge names the section before it; the number and count of a field change with the fields around it.
+    return !(preview.steps.length && block.type.name === 'heading') && fieldsIn(block) === fieldsIn(old);
+  });
+  if (!isElsewhere) return drawn(doc, preview);
+  return {
+    ...preview,
+    positions: preview.positions.map(pos => (pos === null ? null : mapping.map(pos))),
+    decorations: preview.decorations.map(mapping, doc),
+  };
 }
 
 export const ChangePreview = Extension.create({
@@ -210,10 +252,11 @@ export const ChangePreview = Extension.create({
         key: previewKey,
         state: {
           init: () => null,
-          apply(tr, preview) {
+          apply(tr, preview, { doc }) {
             const next = tr.getMeta(PREVIEW);
-            if (next !== undefined) return next && drawn(tr.doc, next);
-            return preview && tr.docChanged ? drawn(tr.doc, preview) : preview;
+            if (next !== undefined) return next;
+            if (isLoad(tr)) return null;
+            return preview && tr.docChanged ? followed(preview, tr, doc) : preview;
           },
         },
         props: { decorations: state => previewKey.getState(state)?.decorations },
@@ -222,37 +265,41 @@ export const ChangePreview = Extension.create({
   },
 });
 
+export function clearPreview({ state, view }) {
+  if (previewKey.getState(state)) view.dispatch(state.tr.setMeta(PREVIEW, null));
+}
+
 /**
  * Draws `proposal` (`{ places, values, steps }`, lists of Change, Change and Step) over the note, in place of what was
  * drawn before; null draws nothing. Returns its parts in the order of the note, `{ in, index, shown }`: item `index` of
- * list `in`, and whether it fits the note as it is now. Those that don't come last and are not drawn. A part is drawn
- * only while its place reads `before`, and accepting or undoing a change takes the preview away.
+ * list `in`, and whether it can be applied to the note as it is now. Those that can't come last and are not drawn.
  */
 export function previewChanges(editor, proposal) {
   const { state, view } = editor;
   if (isTemplate(state.schema)) return [];
   if (!proposal) {
-    if (previewKey.getState(state)) view.dispatch(state.tr.setMeta(PREVIEW, null));
+    clearPreview(editor);
     return [];
   }
-  const { places, values, steps } = clone({ places: proposal.places || [], values: proposal.values || [], steps: proposal.steps || [] });
-  const listed = [
-    ...Object.entries({ places, values }).flatMap(([name, list]) => list.map((change, index) => ({ in: name, index, change }))),
-    ...steps.map((_step, index) => ({ in: 'steps', index })),
-  ];
-  const { spots } = drawn(state.doc, { parts: listed, steps, current: null });
-  const order = listed.map((part, i) => ({ part, pos: spots[i] ?? Infinity })).sort((a, b) => (a.pos === b.pos ? 0 : a.pos - b.pos));
-  view.dispatch(state.tr.setMeta(PREVIEW, { parts: order.map(({ part }) => part), steps, current: null }));
-  return order.map(({ part, pos }) => ({ in: part.in, index: part.index, shown: pos !== Infinity }));
+  const lists = clone({ places: proposal.places ?? [], values: proposal.values ?? [], steps: proposal.steps ?? [] });
+  const listed = Object.entries(lists).flatMap(([name, list]) =>
+    (Array.isArray(list) ? list : [null]).map((change, index) => ({ in: name, index, ...(name === 'steps' ? {} : { change }) })));
+  const steps = Array.isArray(lists.steps) ? lists.steps : [null];
+  const ordered = spotsFor(state.doc, listed, steps)
+    .map((spot, i) => ({ spot, part: listed[i] }))
+    .sort((a, b) => Number(!a.spot) - Number(!b.spot) || (a.spot ? a.spot.pos - b.spot.pos : 0));
+  const parts = ordered.map(({ part }) => part);
+  view.dispatch(state.tr.setMeta(PREVIEW, drawn(state.doc, { parts, steps, current: null }, ordered.map(({ spot }) => spot))));
+  return ordered.map(({ part, spot }) => ({ in: part.in, index: part.index, shown: !!spot }));
 }
 
 /** Scrolls to part `n` (from 0, as previewChanges returned them) and marks it as the current one; false when it isn't drawn. */
 export function showPreviewPart(editor, n) {
   const { state, view } = editor;
   const preview = previewKey.getState(state);
-  const pos = preview?.spots[n];
+  const pos = preview?.positions[n];
   if (typeof pos !== 'number') return false;
-  view.dispatch(state.tr.setMeta(PREVIEW, { ...preview, current: n }));
+  view.dispatch(state.tr.setMeta(PREVIEW, drawn(state.doc, { ...preview, current: n })));
   const dom = view.dom.querySelector(`[data-preview-part="${n}"]`) || view.nodeDOM(pos);
   dom?.scrollIntoView?.({ block: 'center' });
   return true;

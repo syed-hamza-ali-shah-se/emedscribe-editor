@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BLANK, applyChanges, countBlanks, createDocumentEditor, previewChanges, showPreviewPart, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
-import { br, doc, p, t } from './helpers.js';
+import { br, doc, guarded, p, t } from './helpers.js';
 
 const file = { id: 'n-1', kind: 'file' };
 const field = (key, attrs = {}, ...content) => ({
@@ -21,16 +21,16 @@ const note = () => doc(
 );
 const block = (id, index = 0) => ({ id, index });
 const proposal = () => ({
-  steps: [
+  steps: guarded(['title', 'a', 'a1', 'c', 'c1', 'c2', 'f', 'f1', 'f2'], [
     { do: 'move', blocks: [block('a'), block('a1')], after: block('c2'), content: null, before: 'Allergies\nNone.' },
     { do: 'insert', blocks: [], after: block('c2'), content: [h('n', 'Speech', 3), p('n1', t('Clear.'))], before: '' },
     { do: 'insert', blocks: [], after: block('n1'), content: [p('n2', t('Second.'))], before: '' },
     { do: 'heading', blocks: [block('c')], after: null, content: [h('c', 'Hospital Course')], before: 'Course' },
     { do: 'remove', blocks: [block('f'), block('f1'), block('f2')], after: null, content: null, before: 'Function\nAid\nWalker\nWalks: ' },
-  ],
-  values: [{ field: { key: 'aid', index: 0 }, before: 'Walker', content: [t('Cane')], source: null }],
+  ]),
+  values: [{ field: { key: 'aid', index: 0 }, count: 1, before: 'Walker', content: [t('Cane')], source: null }],
   places: [
-    { block: { ...block('f1'), path: [0, 0, 0] }, before: 'Aid', content: [t('Helps')] },
+    { block: { ...block('f1'), path: [0, 0, 0] }, before: 'Aid', block_before: 'Aid\nWalker', content: [t('Helps')] },
     { field: { key: 'course', index: 0 }, before: 'Fell at home. Seen by ortho. Eats well.\nSleeps well.', content: [t('Fell at home. Ortho saw her. Eats well.'), br(), t('Sleeps well. No pain.')] },
     { field: { key: 'walks', index: 0 }, before: '', content: [t('Alone.')] },
   ],
@@ -93,6 +93,8 @@ describe('previewChanges', () => {
     const stale = proposal();
     stale.places[1].before = 'Fell.';
     stale.steps[0].before = 'Allergies';
+    // Without the move before them, the other steps find the note otherwise.
+    stale.steps = [stale.steps[0], ...guarded(['title', 'a', 'a1', 'c', 'c1', 'c2', 'f', 'f1', 'f2'], stale.steps.slice(1).map(({ next, after_next, ...step }) => step))];
     expect(previewChanges(editor, stale)).toEqual([
       { in: 'steps', index: 3, shown: true },
       { in: 'steps', index: 1, shown: true },
@@ -137,7 +139,65 @@ describe('previewChanges', () => {
     open();
     previewChanges(editor, proposal());
     const same = { field: { key: 'allergies', index: 0 }, before: 'None.', content: [t('None.')] };
-    expect(previewChanges(editor, { places: [same], steps: [{ ...proposal().steps[0], after: block('title') }] })).toHaveLength(2);
+    expect(previewChanges(editor, { places: [same], steps: [{ ...proposal().steps[0], after: block('title'), after_next: 'a' }] }).map(part => part.shown)).toEqual([true, true]);
+    expect(marks()).toBe(0);
+  });
+
+  it('is only moved along by typing in a block it doesn\'t depend on', () => {
+    open();
+    const drawn = () => {
+      const plugin = editor.state.plugins.find(({ key }) => key.startsWith('changePreview'));
+      return plugin.getState(editor.state).decorations.find().map(decoration => decoration.type);
+    };
+    const typeIn = id => {
+      let at = 0;
+      editor.state.doc.forEach((node, pos) => { if (node.attrs.blockId === id) at = pos + 1; });
+      editor.commands.insertContentAt(at, 'x');
+    };
+    const { places, values } = proposal();
+    const parts = previewChanges(editor, { places: [places[1]], values });
+    const first = drawn();
+    typeIn('a1');
+    typeIn('title');
+    expect(drawn().every((type, i) => type === first[i])).toBe(true);
+    expect(texts('del')).toEqual(['Seen by ortho.']);
+    expect(showPreviewPart(editor, 1)).toBe(true);
+    expect(parts[1]).toEqual({ in: 'values', index: 0, shown: true });
+    typeIn('c1');
+    expect(drawn().some(type => first.includes(type))).toBe(false);
+    expect(texts('del')).toEqual(['Seen by ortho.']);
+  });
+
+  it('is drawn again when a block or a field elsewhere goes', () => {
+    open();
+    const { places, values } = proposal();
+    previewChanges(editor, { places: [places[2]], values, steps: guarded(['title', 'a', 'a1', 'c', 'c1', 'c2', 'f', 'f1', 'f2'], [proposal().steps[4]]) });
+    expect(texts('.emeds-preview-badge')).toEqual(['Will be removed']);
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph', content: [t('Typed.')] });
+    expect(texts('.emeds-preview-badge')).toEqual([]);
+    expect(texts('ins')).toEqual(['Cane', 'Alone.']);
+  });
+
+  it('goes when nothing had to change, and when a note is loaded', () => {
+    open();
+    const { places } = proposal();
+    previewChanges(editor, { places });
+    expect(applyChanges(editor, [{ field: { key: 'allergies', index: 0 }, before: 'None.', content: [t('None.')] }])).toEqual({ applied: true, undo: [] });
+    expect(marks()).toBe(0);
+    previewChanges(editor, { places });
+    expect(marks()).toBeGreaterThan(0);
+    editor.commands.setContent(note(), false);
+    expect(marks()).toBe(0);
+  });
+
+  it.each([
+    [{ places: 'x' }, [{ in: 'places', index: 0, shown: false }]],
+    [{ steps: {} }, [{ in: 'steps', index: 0, shown: false }]],
+    [{ places: [null, {}, { ...{ block: { id: 'c1', index: 4 } }, before: '', content: 5 }] }, [0, 1, 2].map(index => ({ in: 'places', index, shown: false }))],
+    [5, []],
+  ])('doesn\'t throw on %j', (broken, parts) => {
+    open();
+    expect(previewChanges(editor, broken)).toEqual(parts);
     expect(marks()).toBe(0);
   });
 

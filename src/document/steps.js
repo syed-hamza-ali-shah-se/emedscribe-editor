@@ -4,29 +4,23 @@ import { Fragment } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 import { newBlockId } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { hasOnlyText, inlineContent, plainLines, textOf } from './places.js';
-
-/** The text of a block: its lines, those inside a table or list one after the other. */
-function linesIn(block) {
-  if (block.isTextblock) return textOf(block);
-  const found = [];
-  block.descendants(node => {
-    if (node.isTextblock) found.push(textOf(node));
-    return !node.isTextblock;
-  });
-  return found.join('\n');
-}
+import { hasOnlyText, inlineContent, linesIn, textOf } from './places.js';
+import { plainLines } from './values.js';
 
 /** Each top-level block's text as it is now. runStep keeps the list in the order of the blocks. */
 export const rowsOf = doc => doc.content.content.map(block => ({ text: linesIn(block) }));
 
-const addressAt = (doc, index) => (index < 0 ? null : { id: doc.child(index).attrs.blockId ?? null, index });
+const idAt = (doc, index) => doc.maybeChild(index)?.attrs.blockId ?? null;
+const addressAt = (doc, index) => (index < 0 ? null : { id: idAt(doc, index), index });
 const addressesAt = (doc, from, count) => Array.from({ length: count }, (_none, i) => addressAt(doc, from + i));
 const said = (rows, { from, to }) => rows.slice(from, to).map(row => row.text).join('\n');
 
-function indexOf(doc, address) {
-  if (address?.id) return doc.content.content.findIndex(block => block.attrs.blockId === address.id);
-  return Number.isInteger(address?.index) && address.index >= 0 && address.index < doc.childCount ? address.index : -1;
+const indexOf = (doc, { id }) => doc.content.content.findIndex(block => block.attrs.blockId === id);
+
+/** Whether every block has an id of its own. Without them a step could land one block off. */
+export function hasIds(doc) {
+  const ids = doc.content.content.map(block => block.attrs.blockId);
+  return ids.every(Boolean) && new Set(ids).size === ids.length;
 }
 
 /** Where a step works: its blocks are `from` up to `to`, and what it places goes before the block at `target`. Or why not. */
@@ -34,6 +28,7 @@ export function locate(doc, step) {
   const spot = { from: 0, to: 0, target: 0 };
   if (step?.do !== 'insert') {
     if (!['move', 'remove', 'heading'].includes(step?.do) || !Array.isArray(step.blocks) || !step.blocks.length) return 'invalid';
+    if (!step.blocks.every(address => address?.id)) return 'no_ids';
     const indexes = step.blocks.map(address => indexOf(doc, address));
     if (indexes.includes(-1)) return 'missing';
     [spot.from] = indexes;
@@ -42,6 +37,7 @@ export function locate(doc, step) {
   }
   if (['move', 'insert'].includes(step.do)) {
     if (step.after === undefined) return 'invalid';
+    if (step.after !== null && !step.after?.id) return 'no_ids';
     const after = step.after === null ? -1 : indexOf(doc, step.after);
     if (step.after !== null && after === -1) return 'missing';
     if (step.do === 'move' && after >= spot.from && after < spot.to) return 'invalid';
@@ -49,6 +45,12 @@ export function locate(doc, step) {
   }
   return spot;
 }
+
+/** The blocks that must follow a step's blocks and its `after`, so that no line typed there meanwhile is left behind. */
+const followersOf = (doc, step, { to, target }) => ({
+  ...(['move', 'remove'].includes(step.do) ? { next: idAt(doc, to) } : {}),
+  ...(['move', 'insert'].includes(step.do) ? { after_next: idAt(doc, target) } : {}),
+});
 
 /** The blocks to insert, each with an id, or why they can't be. */
 function newBlocks(doc, content, asStored) {
@@ -77,6 +79,9 @@ export function runStep(tr, rows, step, asStored = false) {
   const { doc } = tr;
   const spot = locate(doc, step);
   if (typeof spot === 'string') return spot;
+  const followers = Object.entries(followersOf(doc, step, spot));
+  if (followers.some(([name]) => step[name] === undefined)) return 'invalid';
+  if (followers.some(([name, id]) => step[name] !== id)) return 'changed';
   const { from, to, target } = spot;
   const count = to - from;
   if (step.do !== 'insert' && plainLines(said(rows, spot)) !== plainLines(step.before)) return 'changed';
@@ -122,6 +127,7 @@ export function runStep(tr, rows, step, asStored = false) {
 
 /** Runs `steps` in order up to the first that fails: `{ failed, inverses }`. */
 export function runSteps(tr, steps, asStored, rows) {
+  if (steps.length && !hasIds(tr.doc)) return { failed: [{ step: 0, reason: 'no_ids' }], inverses: [] };
   const inverses = [];
   for (const [index, step] of steps.entries()) {
     const result = runStep(tr, rows, step, asStored);
@@ -131,12 +137,13 @@ export function runSteps(tr, steps, asStored, rows) {
   return { failed: [], inverses };
 }
 
-/** The steps that take `inverses` back in `doc`, in the order to run them, each with its `before`. */
+/** The steps that take `inverses` back in `doc`, in the order to run them, each with its `before` and followers. */
 export function undoStepsOf(doc, inverses) {
   const replay = new Transform(doc);
   const rows = rowsOf(doc);
   return [...inverses].reverse().map(inverse => {
-    const step = { ...inverse, before: said(rows, locate(replay.doc, inverse)) };
+    const spot = locate(replay.doc, inverse);
+    const step = { ...inverse, before: said(rows, spot), ...followersOf(replay.doc, inverse, spot) };
     runStep(replay, rows, step, true);
     return step;
   });

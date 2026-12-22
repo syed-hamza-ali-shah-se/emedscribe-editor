@@ -3,14 +3,32 @@
 import { Fragment } from '@tiptap/pm/model';
 import { FIELD_KINDS } from './DocumentVariable.js';
 import { holds } from './fill.js';
+import { plainLines } from './values.js';
 
 const INLINE = ['text', 'hardBreak'];
 
-export const plainLines = text => String(text ?? '').replace(/\r\n?/g, '\n');
 export const textOf = node => node.textBetween(0, node.content.size, '\n', '\n');
 export const isTemplate = schema => !!schema.nodes.variable.spec.atom;
 export const hasOnlyText = node => node.content.content.every(child => INLINE.includes(child.type.name));
 export const kindOf = node => node.attrs.kind || 'text';
+
+/** The text of a block: its lines, those inside a table or list one after the other. */
+export function linesIn(block) {
+  if (block.isTextblock) return textOf(block);
+  const found = [];
+  block.descendants(node => {
+    if (node.isTextblock) found.push(textOf(node));
+    return !node.isTextblock;
+  });
+  return found.join('\n');
+}
+
+/** How many fields with this key the note has. */
+export function countOf(doc, key) {
+  let count = 0;
+  doc.descendants(node => { if (node.type.name === 'variable' && node.attrs.key === key) count += 1; });
+  return count;
+}
 
 const isBlankLine = node => node.type.name === 'paragraph' && !textOf(node).trim();
 const isField = node => node.type.name === 'variable' && FIELD_KINDS.includes(kindOf(node)) && !node.type.spec.atom;
@@ -38,7 +56,7 @@ function placesOf(doc) {
   return places;
 }
 
-/** The node a change addresses: `{ pos, node }`, or why there is none. */
+/** The node a change addresses: `{ pos, node, top }`, `top` the index of the block it is in, or why there is none. */
 export function findPlace(doc, { field, block }) {
   if (field) {
     let found = null;
@@ -50,20 +68,20 @@ export function findPlace(doc, { field, block }) {
       return false;
     });
     if (!found) return 'missing';
-    return isField(found.node) ? found : 'not_a_place';
+    return isField(found.node) ? { ...found, top: doc.resolve(found.pos).index(0) } : 'not_a_place';
   }
   if (block) {
     const path = block.path ?? [];
     if (!Array.isArray(path) || !path.every(step => Number.isInteger(step) && step >= 0)) return 'invalid';
     let found = null;
     doc.forEach((node, pos, index) => {
-      if (!found && (block.id ? node.attrs.blockId === block.id : index === block.index)) found = { pos, node };
+      if (!found && (block.id ? node.attrs.blockId === block.id : index === block.index)) found = { pos, node, top: index };
     });
     for (const step of path) {
       if (!found || step >= found.node.childCount) return 'missing';
       let pos = found.pos + 1;
       for (let i = 0; i < step; i += 1) pos += found.node.child(i).nodeSize;
-      found = { pos, node: found.node.child(step) };
+      found = { ...found, pos, node: found.node.child(step) };
     }
     if (!found) return 'missing';
     return isTextLine(found.node) ? found : 'not_a_place';
@@ -71,10 +89,31 @@ export function findPlace(doc, { field, block }) {
   return 'invalid';
 }
 
+const isNested = ({ block }) => !!block?.path?.length;
+
+/**
+ * What a change says of the note around its place, as it is now: a path can point at another row with the same words,
+ * and the number of a field at another field with the same value.
+ */
+export const guardsOf = (doc, change, { node, top }) => ({
+  ...(isNested(change) ? { block_before: linesIn(doc.child(top)) } : {}),
+  ...(change.field && (kindOf(node) !== 'text' || (change.count ?? null) !== null) ? { count: countOf(doc, change.field.key) } : {}),
+});
+
+/** Why a change no longer fits the place found for it, or null when it does. */
+export function misfit(doc, change, found) {
+  const { block_before: block, count } = guardsOf(doc, change, found);
+  if (block !== undefined && typeof change.block_before !== 'string') return 'invalid';
+  if (count !== undefined && !Number.isInteger(change.count)) return 'invalid';
+  if (plainLines(textOf(found.node)) !== plainLines(change.before)) return 'changed';
+  if (block !== undefined && plainLines(block) !== plainLines(change.block_before)) return 'changed';
+  return count !== undefined && count !== change.count ? 'changed' : null;
+}
+
 function fits(node, content) {
   if (node.type.name !== 'variable' || kindOf(node) === 'text') return true;
-  // A source mark inside a dropdown closes its menu: the source of a chosen value is the field's.
-  if (content.content.some(child => child.marks.some(mark => mark.type.name === 'source'))) return false;
+  // A mark inside a dropdown closes its menu: the source of a chosen value is the field's.
+  if (content.content.some(child => child.marks.length)) return false;
   return holds(node.attrs, content.textBetween(0, content.size, '\n', '\n'));
 }
 
@@ -96,13 +135,18 @@ export function inlineContent(schema, target, content, asStored = false) {
   }
 }
 
-/** The places (see Place) the selection touches, in document order: a caret's, or every one a range covers part of. */
-export function placesAt(editor) {
+const isTyped = ({ place, node }) => (place.field ? kindOf(node) === 'text' : !place.block.path);
+
+/**
+ * The places (see Place) the selection touches, in document order: a caret's, or every one a range covers part of. Text
+ * fields and top-level lines; with `all` also dropdowns, checkboxes and dates, and lines inside tables and lists.
+ */
+export function placesAt(editor, { all = false } = {}) {
   const { doc, selection, schema } = editor.state;
   const { from, to, empty } = selection;
   if (isTemplate(schema)) return [];
   return placesOf(doc)
-    .filter(({ node }) => !isBlankLine(node))
+    .filter(found => (all || isTyped(found)) && !isBlankLine(found.node))
     .filter(({ pos, node }) => {
       const [start, end] = [pos + 1, pos + node.nodeSize - 1];
       if (empty || start === end) return from <= end && to >= start;

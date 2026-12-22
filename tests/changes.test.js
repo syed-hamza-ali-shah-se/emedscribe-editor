@@ -142,6 +142,11 @@ describe('applyChanges', () => {
     expect(applyChanges(editor, [{ ...line, content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
   });
 
+  it.each([[undefined, [{ index: 0, reason: 'invalid' }]], ['x', [{ index: 0, reason: 'invalid' }]], [[null], [{ index: 0, reason: 'invalid' }]]])('refuses %j as changes', (changes, failed) => {
+    open();
+    expect(applyChanges(editor, changes)).toEqual({ applied: false, failed });
+  });
+
   it('refuses the same place twice', () => {
     open();
     expect(applyChanges(editor, [{ ...line, content: [] }, { ...line, content: [t('b')] }]))
@@ -257,7 +262,7 @@ describe('fields that are chosen, not typed', () => {
     field('seen', { kind: 'checkbox' }, t(UNCHECKED)),
     field('on', { kind: 'date' }, t(BLANK)),
   ));
-  const change = (key, before, value, source) => ({ field: { key, index: 0 }, before, content: value ? [t(value)] : [], source });
+  const change = (key, before, value, source) => ({ field: { key, index: 0 }, count: 1, before, content: value ? [t(value)] : [], source });
 
   it('are all set in one step, which Undo and undoChanges take back exactly', () => {
     open(chosen());
@@ -280,12 +285,33 @@ describe('fields that are chosen, not typed', () => {
     ['a dropdown with choices out of order', 'aids', 'Walker, Cane', [t('Walker, Cane')]],
     ['a dropdown with a line break', 'code', 'Full code', [t('DNR'), br()]],
     ['a dropdown with a source inside', 'code', 'Full code', [marked(t('DNR'), c1)]],
+    ['a dropdown in bold', 'code', 'Full code', [b('DNR')]],
+    ['a checkbox in bold', 'seen', UNCHECKED, [b(CHECKED)]],
     ['a checkbox with a word', 'seen', UNCHECKED, [t('Yes')]],
     ['a date that is none', 'on', BLANK, [t('02/30/2024')]],
     ['a date written otherwise', 'on', BLANK, [t('2024-02-01')]],
   ])('refuse %s', (_name, key, before, content) => {
     open(chosen());
-    expect(applyChanges(editor, [{ field: { key, index: 0 }, before, content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
+    expect(applyChanges(editor, [{ field: { key, index: 0 }, count: 1, before, content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
+  });
+
+  it('need the number of fields with their key, and are refused once it differs', () => {
+    const box = () => p(null, field('box', { kind: 'checkbox' }, t(UNCHECKED)));
+    const second = { field: { key: 'box', index: 1 }, before: UNCHECKED, content: [t(CHECKED)] };
+    open(doc(box(), box(), box()));
+    expect(applyChanges(editor, [second]).failed).toEqual([{ index: 0, reason: 'invalid' }]);
+    editor.commands.deleteRange({ from: 0, to: editor.state.doc.child(0).nodeSize });
+    expect(applyChanges(editor, [{ ...second, count: 3 }]).failed).toEqual([{ index: 0, reason: 'changed' }]);
+    const { undo } = applyChanges(editor, [{ ...second, count: 2 }]);
+    expect(undo).toEqual([expect.objectContaining({ count: 2 })]);
+    expect(undoChanges(editor, undo).applied).toBe(true);
+  });
+
+  it('are counted for a text field only when the change says how many there were', () => {
+    open(doc(p('1', field('x', {}, t('Same'))), p('2', field('x', {}, t('Same')))));
+    const change = { field: { key: 'x', index: 1 }, before: 'Same', content: [t('New')] };
+    expect(applyChanges(editor, [{ ...change, count: 3 }]).failed).toEqual([{ index: 0, reason: 'changed' }]);
+    expect(applyChanges(editor, [{ ...change, count: null }]).applied).toBe(true);
   });
 
   it.each(['', BLANK])('can be made blank with "%s"', value => {
@@ -304,8 +330,8 @@ describe('lines in tables and lists', () => {
     ] },
     list([p(null, t('One'))], [p(null, t('Two')), { type: 'bulletList', content: [{ type: 'listItem', content: [p(null, t('Two a'))] }] }]),
   );
-  const inTable = { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'Needs help' };
-  const inList = { block: { id: 'b2', index: 1, path: [1, 1, 0, 0] }, before: 'Two a' };
+  const inTable = { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'Needs help', block_before: 'Bed\nNeeds help\nGait\nSlow' };
+  const inList = { block: { id: 'b2', index: 1, path: [1, 1, 0, 0] }, before: 'Two a', block_before: 'One\nTwo\nTwo a' };
 
   it('are changed by path in one step, taken back exactly', () => {
     open(nested());
@@ -329,15 +355,52 @@ describe('lines in tables and lists', () => {
     ['a line that reads otherwise', { ...inTable.block, path: [0, 0, 0] }, 'changed'],
   ])('refuse %s', (_name, block, reason) => {
     open(nested());
-    expect(applyChanges(editor, [{ block, before: 'Needs help', content: [] }]).failed).toEqual([{ index: 0, reason }]);
+    expect(applyChanges(editor, [{ ...inTable, block, content: [] }]).failed).toEqual([{ index: 0, reason }]);
   });
 
   it('have the address that placesAt gives', () => {
     open(nested());
     editor.commands.setTextSelection(caretAfter('Needs'));
-    expect(placesAt(editor)).toEqual([{ block: inTable.block }]);
+    expect(placesAt(editor)).toEqual([]);
+    expect(placesAt(editor, { all: true })).toEqual([{ block: inTable.block }]);
     editor.commands.setTextSelection(caretAfter('Two a'));
-    expect(placesAt(editor)).toEqual([{ block: inList.block }]);
+    expect(placesAt(editor, { all: true })).toEqual([{ block: inList.block }]);
+  });
+
+  describe('when a row was added or removed above', () => {
+    const row = (...cells) => ({ type: 'tableRow', content: cells.map(text => cell(...(text ? [t(text)] : []))) });
+    const table = (...rows) => doc({ type: 'table', attrs: { blockId: 'b1' }, content: rows });
+    const rows = [row('Bed', 'Needs help'), row('Gait', 'Needs help'), row('Stairs', ''), row('Bath', '')];
+    const all = 'Bed\nNeeds help\nGait\nNeeds help\nStairs\n\nBath\n';
+    const at = (path, before) => ({ block: { id: 'b1', index: 0, path }, before, block_before: all, content: [t('Alone')] });
+
+    it.each([
+      ['with the same text', [row('Toilet', 'Needs help'), ...rows], at([1, 1, 0], 'Needs help')],
+      ['with a blank cell', [row('Toilet', ''), ...rows], at([3, 1, 0], '')],
+      ['and the next one is blank too', rows.slice(1), at([2, 1, 0], '')],
+    ])('refuse the change: one %s', (_name, now, change) => {
+      open(table(...now));
+      const before = json();
+      expect(applyChanges(editor, [change])).toEqual({ applied: false, failed: [{ index: 0, reason: 'changed' }] });
+      expect(json()).toEqual(before);
+    });
+
+    it('refuse a change without the text of the whole table', () => {
+      open(table(...rows));
+      const { block_before: _none, ...change } = at([1, 1, 0], 'Needs help');
+      expect(applyChanges(editor, [change]).failed).toEqual([{ index: 0, reason: 'invalid' }]);
+    });
+
+    it('refuse the undo as well', () => {
+      open(table(...rows));
+      const { undo } = applyChanges(editor, [at([0, 1, 0], 'Needs help'), at([1, 1, 0], 'Needs help')]);
+      expect(undo.map(change => change.block_before)).toEqual(Array(2).fill(all.replaceAll('Needs help', 'Alone')));
+      editor.commands.insertContentAt(1, row('Toilet', 'Alone'));
+      expect(undoChanges(editor, undo).failed).toEqual([{ index: 0, reason: 'changed' }, { index: 1, reason: 'changed' }]);
+      editor.commands.undo();
+      expect(undoChanges(editor, undo).applied).toBe(true);
+      expect(json()).toEqual(open(table(...rows)).getJSON());
+    });
   });
 });
 
@@ -346,7 +409,7 @@ describe('undoChanges', () => {
     open(doc(p('b1', field('seen', { kind: 'checkbox' }, t('yes')), field('x', {}, t('One\rTwo')))));
     const before = json();
     const { undo } = applyChanges(editor, [
-      { field: { key: 'seen', index: 0 }, before: 'yes', content: [t(CHECKED)] },
+      { field: { key: 'seen', index: 0 }, count: 1, before: 'yes', content: [t(CHECKED)] },
       { field: { key: 'x', index: 0 }, before: 'One\nTwo', content: [t('Three')] },
     ]);
     expect(applyChanges(editor, undo).applied).toBe(false);
@@ -401,15 +464,27 @@ describe('placesAt', () => {
     expect(at(caretAfter('Fell'), caretAfter('Walks'))).toEqual([{ field: { key: 'course', index: 0 } }]);
   });
 
-  it('is every place a range touches, in order, dropdowns and table lines too, skipping headings', () => {
+  it('is every place a range touches, in order, skipping dropdowns and headings', () => {
     open();
     expect(at(caretAfter('Eats'), caretAfter('Res'))).toEqual([
       { field: { key: 'course', index: 0 } },
       { block: { id: 'b2', index: 1 } },
-      { field: { key: 'lungs', index: 0 } },
       { field: { key: 'plan', index: 0 } },
     ]);
     expect(at(caretAfter('Exa'), caretAfter('Sec'))).toEqual([
+      { field: { key: 'mood', index: 0 } },
+      { field: { key: 'course', index: 1 } },
+    ]);
+  });
+
+  it('with `all` also lists dropdowns and lines in tables, still no headings', () => {
+    open();
+    editor.commands.selectAll();
+    expect(placesAt(editor, { all: true })).toEqual([
+      { field: { key: 'course', index: 0 } },
+      { block: { id: 'b2', index: 1 } },
+      { field: { key: 'lungs', index: 0 } },
+      { field: { key: 'plan', index: 0 } },
       { block: { id: 'b5', index: 4, path: [0, 0, 0] } },
       { field: { key: 'mood', index: 0 } },
       { field: { key: 'course', index: 1 } },

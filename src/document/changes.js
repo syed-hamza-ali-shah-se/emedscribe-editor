@@ -2,37 +2,42 @@
 // outside.
 
 import { closeHistory } from '@tiptap/pm/history';
-import { findPlace, inlineContent, isTemplate, plainLines, textOf } from './places.js';
+import { findPlace, guardsOf, inlineContent, isTemplate, misfit, textOf } from './places.js';
+import { clearPreview } from './preview.js';
 import { rowsOf, runSteps, undoStepsOf } from './steps.js';
 import { FILL, IDS_KEPT, PREVIEW } from './transactions.js';
+import { sameSource } from './values.js';
 
 /**
  * @typedef {{ field: { key: string, index: number } } | { block: { id: string | null, index: number, path?: number[] } }} Place
  *   `field`: the `index`th field (from 0, in document order, tables and lists included) with this key.
  *   `block`: the top-level block with this blockId; by its top-level `index` only when `id` is null. With `path`, a line
  *   inside it: child numbers from the block down, `[row, cell, line]` in a table, `[item, line]` in a list.
- * @typedef {Place & { before: string, content: object[], source?: { id: string | null, kind: string } | null }} Change
- *   `before`: the place's text now, line breaks as `\n`. `content`: its new inline JSON, text and hardBreak nodes only,
- *   with their marks (a statement's `source` mark among them, in a text field or line). `source`: a field's own source
- *   after the change; none when left out. Not for a block.
- * @typedef {{ do: 'move' | 'remove' | 'insert' | 'heading', blocks: { id: string | null, index: number }[],
- *   after: { id: string | null, index: number } | null, content: object[] | null, before: string }} Step
- *   `blocks`: whole top-level blocks next to each other, in order; none for `insert`. By `id`; by the `index` they have
- *   when the step runs only when `id` is null. `after`: the block that moved or inserted ones go after, null for the
- *   start of the note. `content`: block JSON, of `insert` headings and paragraphs of text only, of `heading` the one
- *   heading whose text replaces the text of the one there. `before`: the text of `blocks` as it was before the whole
- *   call, one line per paragraph or heading, those in tables and lists too; not read for `insert`.
- * @typedef {'not_editable' | 'missing' | 'changed' | 'not_a_place' | 'invalid' | 'duplicate'} Failure
- *   `missing` and `changed`: the note changed there since the proposal. `not_editable`: also a template. The others
- *   never apply.
+ * @typedef {Place & { before: string, block_before?: string, count?: number, content: object[],
+ *   source?: { id: string | null, kind: string } | null }} Change
+ *   `before`: the place's text now, line breaks as `\n`. `block_before`, needed with a `path`: the text of the whole
+ *   block now, one line per paragraph or heading in it. `count`, needed for a field that isn't free text: how many
+ *   fields with its key the note has now. `content`: the new inline JSON, text and hardBreak nodes only, with their marks
+ *   (none in a field that isn't free text). `source`: a field's own source after the change; none when left out.
+ * @typedef {{ id: string, index: number }} Address A top-level block, by its blockId; `index` is not read.
+ * @typedef {{ do: 'move' | 'remove' | 'insert' | 'heading', blocks: Address[], after: Address | null,
+ *   content: object[] | null, before: string, next?: string | null, after_next?: string | null }} Step
+ *   `blocks`: whole blocks next to each other, in order; none for `insert`. `after`: the block that moved or inserted
+ *   ones go after, null for the start of the note. `content`: block JSON, of `insert` headings and paragraphs of text
+ *   only, of `heading` the one heading whose text replaces the text there. `before`: the text of `blocks` as it was before
+ *   the whole call, one line per paragraph or heading, those in tables and lists too; not read for `insert`. As the note
+ *   is when the step runs: `next`, for `move` and `remove`, the id of the block that follows `blocks`; `after_next`, for
+ *   `move` and `insert`, of the one that follows `after` (the first block when `after` is null); null when none does.
+ * @typedef {'not_editable' | 'missing' | 'changed' | 'not_a_place' | 'invalid' | 'duplicate' | 'no_ids'} Failure
+ *   `missing` and `changed`: the note changed there since the proposal. `not_editable`: also a template. `no_ids`: a step
+ *   in a note whose blocks don't each have an id of their own. The others never apply.
  */
 
-const sameSource = (a, b) => (a?.id ?? null) === (b?.id ?? null) && (a?.kind ?? null) === (b?.kind ?? null);
-
-/** The change that puts a place back as it is now: its content, marks and source. */
-const undoOf = (change, node, after) => ({
+/** The change that puts a place back as it was, `after` being the note now. */
+const undoOf = (after, { change, node, top }, pos) => ({
   ...(change.field ? { field: change.field, source: node.attrs.source ?? null } : { block: change.block }),
-  before: after,
+  before: textOf(after.nodeAt(pos)),
+  ...guardsOf(after, change, { node, top }),
   content: node.content.toJSON() || [],
 });
 
@@ -47,8 +52,7 @@ function replaceTexts(tr, changes, undoing) {
     const content = typeof found === 'object' && inlineContent(doc.type.schema, found.node, change.content, undoing);
     let reason = typeof found === 'string' ? found : null;
     if (!reason && taken.has(found.pos)) reason = 'duplicate';
-    else if (!reason && plainLines(textOf(found.node)) !== plainLines(change.before)) reason = 'changed';
-    else if (!reason && !content) reason = 'invalid';
+    reason ??= misfit(doc, change, found) ?? (content ? null : 'invalid');
     if (reason) failed.push({ index, reason });
     else {
       taken.add(found.pos);
@@ -57,18 +61,23 @@ function replaceTexts(tr, changes, undoing) {
   });
   if (failed.length) return { failed, undo: [] };
 
-  const undo = [];
   const unchanged = ({ node, change, content }) => node.content.eq(content) && (!change.field || sameSource(node.attrs.source, change.source));
-  targets.filter(target => !unchanged(target)).sort((a, b) => b.pos - a.pos).forEach(({ pos, node, change, content }) => {
+  const start = tr.steps.length;
+  const changed = targets.filter(target => !unchanged(target));
+  [...changed].sort((a, b) => b.pos - a.pos).forEach(({ pos, node, change, content }) => {
     tr.replaceWith(pos + 1, pos + node.nodeSize - 1, content);
     if (change.field) tr.setNodeAttribute(pos, 'source', change.source ?? null);
-    undo.push({ at: changes.indexOf(change), change: undoOf(change, node, textOf(tr.doc.nodeAt(pos))) });
   });
-  return { failed, undo: undo.sort((a, b) => a.at - b.at).map(({ change }) => change) };
+  const mapping = tr.mapping.slice(start);
+  return { failed, undo: changed.map(target => undoOf(tr.doc, target, mapping.map(target.pos, -1))) };
 }
 
 function run(editor, changes, steps, undoing) {
   const { state, view } = editor;
+  if (!Array.isArray(changes) || !Array.isArray(steps)) {
+    const reason = 'invalid';
+    return { applied: false, failed: [...(Array.isArray(changes) ? [] : [{ index: 0, reason }]), ...(Array.isArray(steps) ? [] : [{ step: 0, reason }])] };
+  }
   if (!editor.isEditable || isTemplate(state.schema)) {
     const reason = 'not_editable';
     return { applied: false, failed: [...changes.map((_change, index) => ({ index, reason })), ...steps.map((_step, step) => ({ step, reason }))] };
@@ -92,17 +101,16 @@ function run(editor, changes, steps, undoing) {
     // Its own step: not joined to what the doctor did just before, or does just after.
     view.dispatch(closeHistory(tr.setMeta(FILL, true).setMeta(IDS_KEPT, true).setMeta(PREVIEW, null)));
     view.dispatch(closeHistory(view.state.tr));
-  }
+  } else clearPreview(editor);
   return { applied: true, undo: texts.undo, ...(steps.length ? { undoSteps } : {}) };
 }
 
 /**
- * Applies `changes` (see Change), then the layout `steps` (see Step) in their order, as one step, which one Undo takes back, or none of them: every place must exist, be a
- * field or a line of text only, read `before` now and be able to hold the new content. New sources stay on; text without
- * a source mark has none. A place that would stay as it is is left alone, and with nothing to change there is no Undo
- * step. Returns `{ applied: true, undo, undoSteps }`, what undoChanges takes to put the note back (`undoSteps` only when
- * `steps` were given), or `{ applied: false, failed }`: `{ index, reason }` for each of `changes` that fails and
- * `{ step, reason }` for the first of `steps` that does, `reason` a Failure.
+ * Applies `changes`, then the layout `steps` in their order, as one step, which one Undo takes back, or none of them.
+ * New sources stay on; text without a source mark has none. What would stay as it is is left alone, and with nothing to
+ * change there is no Undo step. Returns `{ applied: true, undo, undoSteps }`, what undoChanges takes to put the note back
+ * (`undoSteps` only when `steps` were given), or `{ applied: false, failed }`: `{ index, reason }` for each change that
+ * fails and `{ step, reason }` for the first step that does, `reason` a Failure.
  */
 export const applyChanges = (editor, changes, steps) => run(editor, changes, steps ?? [], false);
 

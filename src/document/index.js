@@ -6,6 +6,7 @@ export { FIELD_KINDS, FOLLOWUP_RULES } from './DocumentVariable.js';
 export { fillFields } from './fill.js';
 export { placesAt } from './places.js';
 export { goToBlank, selectSource, sourceAt } from './plugins.js';
+export { previewChanges, showPreviewPart } from './preview.js';
 export { missingSections, sectionsOf } from './sections.js';
 export { toDocumentHtml, toDocumentText } from './output.js';
 export { BLANK, CHECKED, UNCHECKED, countBlanks } from './values.js';

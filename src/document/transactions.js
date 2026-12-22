@@ -7,6 +7,9 @@ export const FILL = 'fillFields';
 /** Marks a transaction that gives every block its right id itself. */
 export const IDS_KEPT = 'idsKept';
 
+/** Holds the proposed change to draw over the note, or null to draw none. */
+export const PREVIEW = 'previewChanges';
+
 /** True for setContent. TipTap puts this flag on every one of them, as true or false, and on nothing else. */
 export const isLoad = transaction => transaction.getMeta('preventUpdate') !== undefined;
 

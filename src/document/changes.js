@@ -4,7 +4,7 @@
 import { closeHistory } from '@tiptap/pm/history';
 import { findPlace, inlineContent, isTemplate, plainLines, textOf } from './places.js';
 import { rowsOf, runSteps, undoStepsOf } from './steps.js';
-import { FILL, IDS_KEPT } from './transactions.js';
+import { FILL, IDS_KEPT, PREVIEW } from './transactions.js';
 
 /**
  * @typedef {{ field: { key: string, index: number } } | { block: { id: string | null, index: number, path?: number[] } }} Place
@@ -90,7 +90,7 @@ function run(editor, changes, steps, undoing) {
   const undoSteps = undoStepsOf(tr.doc, layout.inverses);
   if (tr.docChanged) {
     // Its own step: not joined to what the doctor did just before, or does just after.
-    view.dispatch(closeHistory(tr.setMeta(FILL, true).setMeta(IDS_KEPT, true)));
+    view.dispatch(closeHistory(tr.setMeta(FILL, true).setMeta(IDS_KEPT, true).setMeta(PREVIEW, null)));
     view.dispatch(closeHistory(view.state.tr));
   }
   return { applied: true, undo: texts.undo, ...(steps.length ? { undoSteps } : {}) };

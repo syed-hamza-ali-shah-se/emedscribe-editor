@@ -212,6 +212,15 @@ const editor = createDocumentEditor({
   steps were given; a step that fails is `{ step, reason }` in `failed`, only the first one.
   `undoChanges(editor, undo, undoSteps)` runs the steps first, then the changes, and also inserts tables and fields, so it
   brings a removed section back as it was. A block that is back already makes it `changed`.
+- **Showing a proposed change:** `previewChanges(editor, { places, values, steps })` (each list optional; the first two
+  hold changes, the last layout steps) draws it over the note: by whole sentences, the old text struck through and the new
+  after it; new blocks where they would go; a badge on blocks that move or go. It is decorations only: the document, what
+  is saved and every copy are the same with it and without, and there is no Undo step. Returns the parts in the order of
+  the note, `[{ in: 'places' | 'values' | 'steps', index, shown }]`; those that don't fit the note now come last with
+  `shown: false` and are not drawn. A part is drawn only while its place reads `before`, so typing there hides it. Call it
+  again for another proposal, with `null` to clear it; `applyChanges` and `undoChanges` clear it when they change the note.
+  `showPreviewPart(editor, n)` scrolls to part `n` of that list (from 0) and outlines it, without moving the cursor;
+  `false` when it isn't drawn.
 - **What a selection is about:** `placesAt(editor)` lists the places the selection touches, in the same address shape and
   document order: a caret's place, or every place a range covers part of; `[]` outside any and in a template. Blank
   lines are not listed; blank fields are.

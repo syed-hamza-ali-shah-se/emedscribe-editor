@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, createDocumentEditor, previewChanges, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, checkUndo, createDocumentEditor, previewChanges, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, guarded, p, t } from './helpers.js';
 
@@ -390,9 +390,17 @@ describe('layout steps', () => {
       const checked = checkChanges(editor, stored(changes), stored(full));
       expect(editor.state).toBe(state);
       const copy = createDocumentEditor({ content: json() });
-      const { applied, failed } = applyChanges(copy, changes, full);
-      copy.destroy();
+      const { applied, failed, undo, undoSteps } = applyChanges(copy, changes, full);
       expect(checked).toEqual(applied ? { applied } : { applied, failed });
+      if (applied) {
+        if (round % 2) copy.commands.insertContentAt(random(copy.state.doc.content.size), 'x');
+        const { state: after } = copy;
+        const undoable = checkUndo(copy, stored(undo), stored(undoSteps));
+        expect(copy.state).toBe(after);
+        const undone = undoChanges(copy, undo, undoSteps);
+        expect(undoable).toEqual(undone.applied ? { applied: true } : undone);
+      }
+      copy.destroy();
       if (!applied) {
         editor.destroy();
         continue;

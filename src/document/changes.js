@@ -121,14 +121,22 @@ function run(editor, changes, steps, undoing) {
  */
 export const applyChanges = (editor, changes, steps) => run(editor, changes, steps ?? [], false);
 
-/** What applyChanges would answer, the editor left as it is: `{ applied: true }` or `{ applied: false, failed }`. */
-export function checkChanges(editor, changes, steps) {
-  const { failed } = prepare(editor, changes, steps ?? [], false);
+function check({ state, isEditable }, changes, steps, undoing, { locked = false } = {}) {
+  const { failed } = prepare({ state, isEditable: isEditable || locked }, changes, steps, undoing);
   return failed ? { applied: false, failed } : { applied: true };
 }
+
+/**
+ * What applyChanges would answer, the editor left as it is: `{ applied: true }` or `{ applied: false, failed }`. With
+ * `locked`, as if the editor were editable, for a note that can't be edited just now.
+ */
+export const checkChanges = (editor, changes, steps, options) => check(editor, changes, steps ?? [], false, options);
 
 /**
  * Puts back what applyChanges changed, as a step of its own. As applyChanges, but the steps run first, and content is
  * taken as it was stored: any block, and a dropdown's text that its menu would not write.
  */
 export const undoChanges = (editor, undo, undoSteps) => run(editor, undo, undoSteps ?? [], true);
+
+/** checkChanges for undoChanges. */
+export const checkUndo = (editor, undo, undoSteps, options) => check(editor, undo, undoSteps ?? [], true, options);

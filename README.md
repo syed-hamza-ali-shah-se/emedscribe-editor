@@ -206,9 +206,11 @@ const editor = createDocumentEditor({
   the editor is `not_editable` (also a template). A place that would stay as it is is left alone; with nothing to change
   there is no Undo step and `undo` is `[]`. Unlike `fillFields` it changes a field the cursor is in. A statement with a
   source mark `{ id: null, kind: 'doctor' }` is underlined blue and titled "Your value"; the look is not copied out.
-- **Whether a change still fits:** `checkChanges(editor, changes, steps)` answers what `applyChanges` would for the same
-  arguments, `{ applied: true }` or `{ applied: false, failed }`, and leaves the document, the Undo history, the
-  selection and the preview as they are.
+- **Whether a change still fits:** `checkChanges(editor, changes, steps, options)` answers what `applyChanges` would for
+  the same arguments, and `checkUndo(editor, undo, undoSteps, options)` what `undoChanges` would: `{ applied: true }` or
+  `{ applied: false, failed }`. Both leave the document, the Undo history, the selection and the preview as they are.
+  With `{ locked: true }` they answer as if the editor were editable, for a note that can't be edited just now, during a
+  save; applying is still refused then. A template stays `not_editable`.
 - **The text of blocks:** `blocksText(blocks)`, for top-level blocks as JSON, is the string `block_before` (of the one
   block) and a step's `before` (of its `blocks`) must equal. Take every paragraph and heading in document order, those
   in table cells and list items too, and join their texts with U+001F (`\u001f`), within a block and between blocks

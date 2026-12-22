@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, checkUndo, createDocumentEditor, placesAt,
+  toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, p, t } from './helpers.js';
 
@@ -494,6 +495,24 @@ describe('checkChanges', () => {
     expect(checkChanges(editor, [change], [{}])).toEqual(applyChanges(editor, [change], [{}]));
     editor.setEditable(true);
     expect(checkChanges(editor, [change], null)).toEqual({ applied: true });
+  });
+
+  it('and checkUndo answer for a locked note as if it could be edited, for a template never', () => {
+    open(note());
+    const change = { block: { id: 'b2', index: 1 }, before: 'Seen for a cough. Better today.', content: [] };
+    const { undo } = applyChanges(editor, [change]);
+    const refused = reason => ({ applied: false, failed: [{ index: 0, reason }] });
+    editor.setEditable(false);
+    expect(checkUndo(editor, undo)).toEqual(refused('not_editable'));
+    expect(checkUndo(editor, undo, [], { locked: true })).toEqual({ applied: true });
+    expect(checkChanges(editor, undo, [], { locked: true })).toEqual({ applied: true });
+    expect(checkChanges(editor, [change], [], { locked: true })).toEqual(refused('changed'));
+    expect(undoChanges(editor, undo)).toEqual(refused('not_editable'));
+    expect(editor.isEditable).toBe(false);
+    editor.destroy();
+    editor = createDocumentEditor({ content: note(), mode: 'template' });
+    expect(checkChanges(editor, [change], [], { locked: true })).toEqual(refused('not_editable'));
+    expect(checkUndo(editor, undo, [], { locked: true })).toEqual(refused('not_editable'));
   });
 });
 

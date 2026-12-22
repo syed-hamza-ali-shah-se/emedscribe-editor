@@ -60,6 +60,30 @@ describe('previewChanges', () => {
       .toBe('Fell at home. Seen by ortho.Ortho saw her. Eats well.Sleeps well. No pain.');
   });
 
+  it.each([
+    ['a whole place', '***', 'Stable.', [], ['Stable.'], 1],
+    ['a whole place, with more sentences', '***', 'Stable. Eats well.', [], ['Stable. Eats well.'], 1],
+    ['two in a sentence', 'BP ***, pulse ***.', 'BP 120/80, pulse 72.', [], ['120/80', '72'], 2],
+    ['one of two', 'BP ***, pulse ***.', 'BP 120/80, pulse ***.', [], ['120/80'], 1],
+    ['one beside a sentence that goes', 'BP ***. Fell at home.', 'BP 120/80.', [' Fell at home.'], ['120/80'], 1],
+    ['one before a sentence that goes', '***\nFell at home.', 'Stable.', ['\nFell at home.'], ['Stable.'], 1],
+    ['none: the sentence goes', 'BP ***. Fell at home.', 'Fell at home.', ['BP ***. '], [], 0],
+    ['none: the blank line goes', '***\nFell at home.', 'Fell at home.', ['***\n'], [], 0],
+    ['none: the blank goes', 'BP *** today.', 'BP today.', ['BP *** today.'], ['BP today.'], 0],
+    ['none: the sentence reads otherwise', 'Pain is ***.', 'No pain.', ['Pain is ***.'], ['No pain.'], 0],
+  ])('draws a blank filled in without striking it through: %s', (_name, was, now, old, added, filled) => {
+    const lines = text => text.split('\n').flatMap((line, i) => [...(i ? [br()] : []), t(line)]);
+    open({ content: doc(p('1', ...lines(was))) });
+    const change = { block: block('1'), before: was, content: lines(now) };
+    expect(previewChanges(editor, { places: [change] })).toEqual([{ in: 'places', index: 0, shown: true }]);
+    const joined = (selector, read) => [...editor.view.dom.querySelectorAll(selector)].map(read).join('');
+    const read = el => [...el.childNodes].map(node => (node.nodeName === 'BR' ? '\n' : node.textContent)).join('');
+    expect(joined('del.emeds-preview-old', read)).toBe(old.join(''));
+    expect(texts('ins.emeds-preview-new').join('|')).toBe(added.join('|'));
+    expect(texts('.emeds-preview-filled')).toEqual(Array(filled).fill('***'));
+    expect(showPreviewPart(editor, 0)).toBe(true);
+  });
+
   it('draws values, moves, removed and new blocks and new titles', () => {
     open();
     previewChanges(editor, proposal());

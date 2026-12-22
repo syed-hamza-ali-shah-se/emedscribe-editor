@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, p, t } from './helpers.js';
 
@@ -481,6 +481,19 @@ describe('lines in tables and lists', () => {
       expect(undoChanges(editor, undo).applied).toBe(true);
       expect(json()).toEqual(open(table(...rows)).getJSON());
     });
+  });
+});
+
+describe('checkChanges', () => {
+  it('answers for what is no list, a note that can\'t be edited and a template as applyChanges does', () => {
+    open(note());
+    expect(checkChanges(editor, [])).toEqual({ applied: true });
+    expect(checkChanges(editor, {}, 'x')).toEqual(applyChanges(editor, {}, 'x'));
+    const change = { block: { id: 'b2', index: 1 }, before: 'Seen for a cough. Better today.', content: [] };
+    editor.setEditable(false);
+    expect(checkChanges(editor, [change], [{}])).toEqual(applyChanges(editor, [change], [{}]));
+    editor.setEditable(true);
+    expect(checkChanges(editor, [change], null)).toEqual({ applied: true });
   });
 });
 

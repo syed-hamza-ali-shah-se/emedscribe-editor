@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, createDocumentEditor, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, checkChanges, createDocumentEditor, previewChanges, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, guarded, p, t } from './helpers.js';
 
@@ -382,6 +382,21 @@ describe('layout steps', () => {
         order.splice(target, 0, ...moved);
         return { do: 'move', blocks: names.map(address), after, content: null, before: said };
       });
+      const full = guarded(ids(), steps);
+      if (round % 3 === 1) full[random(full.length)].before = 'Stale';
+      if (round % 3 === 2 && changes.length) changes[0].before = 'Stale';
+      previewChanges(editor, { values: changes, steps: full });
+      const { state } = editor;
+      const checked = checkChanges(editor, stored(changes), stored(full));
+      expect(editor.state).toBe(state);
+      const copy = createDocumentEditor({ content: json() });
+      const { applied, failed } = applyChanges(copy, changes, full);
+      copy.destroy();
+      expect(checked).toEqual(applied ? { applied } : { applied, failed });
+      if (!applied) {
+        editor.destroy();
+        continue;
+      }
       expectExact(changes, steps);
       expect(ids()).toEqual(order);
       editor.destroy();

@@ -33,17 +33,39 @@ function statementsIn(text) {
   return current ? [...found, current] : found;
 }
 
-/** What differs, by whole sentences: `{ from, to, text }`, `from` up to `to` in `was` replaced by `text`. */
+/** What `now` has for each `***` of the sentence `was`, null when it differs elsewhere too or leaves one out. */
+function fillsOf(was, now) {
+  const [first, ...others] = was.split(BLANK);
+  if (!others.length || !now.startsWith(first)) return null;
+  const fills = [];
+  let at = first.length;
+  for (const [i, text] of others.entries()) {
+    const next = i === others.length - 1 ? now.length - text.length : now.indexOf(text, at);
+    if (next < at || !now.startsWith(text, next) || !now.slice(at, next).trim()) return null;
+    fills.push(now.slice(at, next));
+    at = next + text.length;
+  }
+  return fills;
+}
+
+/**
+ * What differs, by whole sentences: `{ from, to, text }`, `from` up to `to` in `was` replaced by `text`. In a sentence
+ * that only has its `***` filled in, each of those by itself, `isBlank`.
+ */
 function differences(was, now) {
   const [a, b] = [statementsIn(was), statementsIn(now)];
   const [plainA, plainB] = [a.map(plainLines), b.map(plainLines)];
   const isSame = (i, j) => plainA[i] === plainB[j];
+  const hasBlank = a.map(text => text.includes(BLANK));
+  const filled = (i, j) => (hasBlank[i] ? fillsOf(plainA[i], plainB[j]) : null);
   const size = a.length * b.length > MAX_COMPARED ? 0 : a.length;
-  // common[i][j]: the most sentences a from i and b from j have in common, in order
+  // common[i][j]: the most sentences a from i and b from j have in common, in order; a filled one only breaks a tie
+  const whole = size + 1;
   const common = Array.from({ length: size + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = size - 1; i >= 0; i -= 1) {
     for (let j = b.length - 1; j >= 0; j -= 1) {
-      common[i][j] = isSame(i, j) ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+      if (isSame(i, j)) common[i][j] = common[i + 1][j + 1] + whole;
+      else common[i][j] = Math.max(common[i + 1][j], common[i][j + 1], filled(i, j) ? common[i + 1][j + 1] + 1 : 0);
     }
   }
   const found = [];
@@ -57,8 +79,24 @@ function differences(was, now) {
       j += 1;
       continue;
     }
-    if (!open) found.push(open = { from: at, to: at, text: '' });
-    if (j >= b.length || (i < a.length && (i >= size || common[i + 1][j] >= common[i][j + 1]))) {
+    const fills = i < size && j < b.length && common[i][j] === common[i + 1][j + 1] + 1 ? filled(i, j) : null;
+    if (fills) {
+      const texts = a[i].split(BLANK);
+      fills.forEach((text, n) => {
+        at += texts[n].length;
+        open = { from: at, to: at + BLANK.length, text, isBlank: true };
+        if (text !== BLANK) found.push(open);
+        at = open.to;
+      });
+      at += texts.at(-1).length;
+      if (texts.at(-1) || open.text === BLANK) open = null;
+      i += 1;
+      j += 1;
+      continue;
+    }
+    const isOld = j >= b.length || (i < a.length && (i >= size || common[i + 1][j] >= common[i][j + 1]));
+    if (!open || (isOld && open.isBlank)) found.push(open = { from: at, to: at, text: '' });
+    if (isOld) {
       at += a[i].length;
       open.to = at;
       i += 1;
@@ -89,6 +127,7 @@ function drawing(n, isCurrent) {
   return {
     decorations,
     oldText: (from, to) => { if (to > from) decorations.push(Decoration.inline(from, to, { nodeName: 'del', ...attrs('emeds-preview-old') })); },
+    filled: (from, to) => decorations.push(Decoration.inline(from, to, { class: 'emeds-preview-filled' })),
     oldNode: (from, to, className) => decorations.push(Decoration.node(from, to, attrs(className))),
     newText: (pos, text) => {
       if (text) widget(pos, -1, text, name => element('ins', name('emeds-preview-new'), text, n));
@@ -115,8 +154,8 @@ function drawText(draw, { pos, node }, content) {
     draw.newText(end, now.trim() || BLANK);
     return;
   }
-  differences(was, now).forEach(({ from, to, text }) => {
-    draw.oldText(pos + 1 + from, pos + 1 + to);
+  differences(was, now).forEach(({ from, to, text, isBlank: isFilled }) => {
+    draw[isFilled ? 'filled' : 'oldText'](pos + 1 + from, pos + 1 + to);
     draw.newText(pos + 1 + to, text);
   });
 }

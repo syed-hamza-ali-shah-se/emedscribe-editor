@@ -206,6 +206,9 @@ const editor = createDocumentEditor({
   the editor is `not_editable` (also a template). A place that would stay as it is is left alone; with nothing to change
   there is no Undo step and `undo` is `[]`. Unlike `fillFields` it changes a field the cursor is in. A statement with a
   source mark `{ id: null, kind: 'doctor' }` is underlined blue and titled "Your value"; the look is not copied out.
+- **Whether a change still fits:** `checkChanges(editor, changes, steps)` answers what `applyChanges` would for the same
+  arguments, `{ applied: true }` or `{ applied: false, failed }`, and leaves the document, the Undo history, the
+  selection and the preview as they are.
 - **The text of blocks:** `blocksText(blocks)`, for top-level blocks as JSON, is the string `block_before` (of the one
   block) and a step's `before` (of its `blocks`) must equal. Take every paragraph and heading in document order, those
   in table cells and list items too, and join their texts with U+001F (`\u001f`), within a block and between blocks
@@ -234,7 +237,8 @@ const editor = createDocumentEditor({
   it brings a removed section back as it was. A block that is back already makes it `changed`.
 - **Showing a proposed change:** `previewChanges(editor, { places, values, steps })` (each list optional; the first two
   hold changes, the last layout steps) draws it over the note: by whole sentences, the old text struck through and the
-  new after it; new blocks where they would go; a badge on blocks that move or go. It is decorations only: the document,
+  new after it; a sentence that only has its `***` filled in keeps its words, with the new text marked where the blanks
+  are hidden; new blocks where they would go; a badge on blocks that move or go. It is decorations only: the document,
   what is saved and every copy are the same with it and without, and there is no Undo step. Returns the parts in the
   order of the note, `[{ in: 'places' | 'values' | 'steps', index, shown }]`; those that don't fit the note now come
   last with `shown: false` and are not drawn. A part is drawn only while it could be applied, so typing in its place

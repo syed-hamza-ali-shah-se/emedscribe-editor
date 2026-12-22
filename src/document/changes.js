@@ -74,15 +74,15 @@ function replaceTexts(tr, changes, undoing) {
   return { failed, undo: changed.map(target => undoOf(tr.doc, target, mapping.map(target.pos, -1))) };
 }
 
-function run(editor, changes, steps, undoing) {
-  const { state, view } = editor;
+/** `{ failed }`, or the transaction that makes the change: `{ tr, undo, undoSteps }`. */
+function prepare({ state, isEditable }, changes, steps, undoing) {
   if (!Array.isArray(changes) || !Array.isArray(steps)) {
     const reason = 'invalid';
-    return { applied: false, failed: [...(Array.isArray(changes) ? [] : [{ index: 0, reason }]), ...(Array.isArray(steps) ? [] : [{ step: 0, reason }])] };
+    return { failed: [...(Array.isArray(changes) ? [] : [{ index: 0, reason }]), ...(Array.isArray(steps) ? [] : [{ step: 0, reason }])] };
   }
-  if (!editor.isEditable || isTemplate(state.schema)) {
+  if (!isEditable || isTemplate(state.schema)) {
     const reason = 'not_editable';
-    return { applied: false, failed: [...changes.map((_change, index) => ({ index, reason })), ...steps.map((_step, step) => ({ step, reason }))] };
+    return { failed: [...changes.map((_change, index) => ({ index, reason })), ...steps.map((_step, step) => ({ step, reason }))] };
   }
   const { tr } = state;
   const rows = rowsOf(tr.doc);
@@ -97,14 +97,19 @@ function run(editor, changes, steps, undoing) {
     layout = runSteps(tr, steps, false, rows);
   }
   const failed = [...texts.failed, ...layout.failed];
-  if (failed.length) return { applied: false, failed };
-  const undoSteps = undoStepsOf(tr.doc, layout.inverses);
+  return failed.length ? { failed } : { tr, undo: texts.undo, undoSteps: undoStepsOf(tr.doc, layout.inverses) };
+}
+
+function run(editor, changes, steps, undoing) {
+  const { view } = editor;
+  const { failed, tr, undo, undoSteps } = prepare(editor, changes, steps, undoing);
+  if (failed) return { applied: false, failed };
   if (tr.docChanged) {
     // Its own step: not joined to what the doctor did just before, or does just after.
     view.dispatch(closeHistory(tr.setMeta(FILL, true).setMeta(IDS_KEPT, true).setMeta(PREVIEW, null)));
     view.dispatch(closeHistory(view.state.tr));
   } else clearPreview(editor);
-  return { applied: true, undo: texts.undo, ...(steps.length ? { undoSteps } : {}) };
+  return { applied: true, undo, ...(steps.length ? { undoSteps } : {}) };
 }
 
 /**
@@ -115,6 +120,12 @@ function run(editor, changes, steps, undoing) {
  * fails and `{ step, reason }` for the first step that does, `reason` a Failure.
  */
 export const applyChanges = (editor, changes, steps) => run(editor, changes, steps ?? [], false);
+
+/** What applyChanges would answer, the editor left as it is: `{ applied: true }` or `{ applied: false, failed }`. */
+export function checkChanges(editor, changes, steps) {
+  const { failed } = prepare(editor, changes, steps ?? [], false);
+  return failed ? { applied: false, failed } : { applied: true };
+}
 
 /**
  * Puts back what applyChanges changed, as a step of its own. As applyChanges, but the steps run first, and content is

@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  BLANK, CHECKED, UNCHECKED, applyChanges, createDocumentEditor, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
+} from '../src/document/index.js';
+import { b, br, doc, p, t } from './helpers.js';
+
+const file = { id: 'n-1', kind: 'file' };
+const field = (key, attrs = {}, ...content) => ({
+  type: 'variable', attrs: { key, kind: 'text', options: [], default: BLANK, ...attrs }, content,
+});
+const marked = (node, source) => ({ ...node, marks: [{ type: 'source', attrs: source }] });
+const h = (id, text, level = 2) => ({ type: 'heading', attrs: { level, blockId: id, textAlign: 'center' }, content: text ? [t(text)] : [] });
+const cell = (...inline) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: inline }] });
+
+const note = () => doc(
+  h('title', 'Visit note', 1),
+  h('a', 'Allergies'), p('a1', field('allergies', { source: file }, t('None.'))), p('a2'),
+  h('m', 'Medications'), p('m1', t('Drug: '), field('drug', {}, marked(t('One'), file), br(), b('Two'))),
+  h('f', 'Function'), p('f1', t('Walks.')),
+  h('g', 'Gait', 3),
+  { type: 'table', attrs: { blockId: 'g1' }, content: [
+    { type: 'tableRow', content: [cell(t('Aid')), cell(field('aid', { kind: 'select', options: ['Cane', 'Walker'], source: file, followup: 'ask', previous: 'Cane' }, t('Walker')))] },
+    { type: 'tableRow', content: [cell(t('Alone')), cell(field('alone', { kind: 'checkbox' }, t(UNCHECKED)))] },
+  ] },
+  h('p', 'Plan'), p('p1', t('Again: '), field('drug', {}, t('Three'))), { type: 'horizontalRule', attrs: { blockId: 'p2' } },
+);
+
+let editor = null;
+afterEach(() => { editor?.destroy(); editor = null; });
+const open = (content = note(), options = {}) => { editor = createDocumentEditor({ content, ...options }); return editor; };
+const json = () => editor.getJSON();
+const ids = () => json().content.map(block => block.attrs.blockId);
+const at = id => ({ id, index: ids().indexOf(id) });
+const textIn = block => {
+  const found = [];
+  const inline = node => (node.type === 'hardBreak' ? '\n' : node.text ?? (node.content || []).map(inline).join(''));
+  const visit = node => (['paragraph', 'heading'].includes(node.type) ? found.push(inline(node)) : (node.content || []).forEach(visit));
+  visit(block);
+  return found.join('\n');
+};
+const before = names => names.map(id => textIn(json().content.find(block => block.attrs.blockId === id))).join('\n');
+const move = (names, after) => ({ do: 'move', blocks: names.map(at), after: after && at(after), content: null, before: before(names) });
+const remove = names => ({ do: 'remove', blocks: names.map(at), after: null, content: null, before: before(names) });
+const insert = (after, ...content) => ({ do: 'insert', blocks: [], after: after && at(after), content, before: '' });
+const rename = (id, text) => ({ do: 'heading', blocks: [at(id)], after: null, content: [{ type: 'heading', content: [t(text)] }], before: before([id]) });
+const stored = value => JSON.parse(JSON.stringify(value));
+
+/** One history step, taken back exactly by Undo, by undoChanges, and brought again by applying what that returns. */
+function expectExact(changes, steps) {
+  const [was, start] = [json(), JSON.stringify(json())];
+  const result = applyChanges(editor, changes, steps);
+  expect(result).toMatchObject({ applied: true });
+  const [now, end] = [json(), JSON.stringify(json())];
+  toDocumentHtml(now);
+  toDocumentText(now);
+  editor.state.doc.check();
+  if (start !== end) {
+    editor.commands.undo();
+    expect(JSON.stringify(json())).toBe(start);
+    editor.commands.redo();
+    expect(JSON.stringify(json())).toBe(end);
+  }
+  const back = undoChanges(editor, stored(result.undo), stored(result.undoSteps));
+  expect(back).toMatchObject({ applied: true });
+  expect(JSON.stringify(json())).toBe(start);
+  expect(applyChanges(editor, stored(back.undo), stored(back.undoSteps ?? []))).toMatchObject({ applied: true });
+  expect(JSON.stringify(json())).toBe(end);
+  return { was, now, ...result };
+}
+
+describe('layout steps', () => {
+  it.each([
+    ['down', ['a', 'a1', 'a2'], 'm1', 'title m m1 a a1 a2 f f1 g g1 p p1 p2'],
+    ['up', ['f', 'f1', 'g', 'g1'], 'title', 'title f f1 g g1 a a1 a2 m m1 p p1 p2'],
+    ['to the start', ['p', 'p1', 'p2'], null, 'p p1 p2 title a a1 a2 m m1 f f1 g g1'],
+    ['to the end', ['a', 'a1', 'a2'], 'p2', 'title m m1 f f1 g g1 p p1 p2 a a1 a2'],
+    ['to where they are', ['m', 'm1'], 'a2', 'title a a1 a2 m m1 f f1 g g1 p p1 p2'],
+  ])('move blocks %s', (_name, names, after, order) => {
+    open();
+    const { was, now } = expectExact([], [move(names, after)]);
+    expect(ids().join(' ')).toBe(order);
+    const sorted = document => document.content.map(block => JSON.stringify(block)).sort();
+    expect(sorted(now)).toEqual(sorted(was));
+  });
+
+  it('move every section to every place', () => {
+    open();
+    const sections = sectionsOf(json()).map(({ index, end }) => ids().slice(index, end));
+    sections.forEach(names => [null, ...ids()].filter(after => !names.includes(after)).forEach(after => {
+      editor.destroy();
+      open();
+      expectExact([], [move(names, after)]);
+    }));
+  });
+
+  it('remove a section holding a table, a dropdown and a checkbox', () => {
+    open();
+    expectExact([], [remove(['f', 'f1', 'g', 'g1'])]);
+    expect(ids()).toEqual(['title', 'a', 'a1', 'a2', 'm', 'm1', 'p', 'p1', 'p2']);
+  });
+
+  it('insert headings and lines, which keep the ids they come with or get one', () => {
+    open();
+    const { undoSteps } = expectExact([], [insert('g1', h('new', 'Speech', 3), { type: 'paragraph', content: [marked(t('Slow speech.'), file)] })]);
+    expect(ids().slice(10, 12)).toEqual(['new', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    expect(undoSteps).toEqual([{ do: 'remove', blocks: [{ id: 'new', index: 10 }, { id: ids()[11], index: 11 }], after: null, content: null, before: 'Speech\nSlow speech.' }]);
+    expect(json().content[11].content).toEqual([marked(t('Slow speech.'), file)]);
+  });
+
+  it('replace only the text of a heading', () => {
+    open();
+    expectExact([], [rename('p', 'Assessment and Plan')]);
+    expect(json().content[10]).toEqual({ ...h('p', 'Assessment and Plan') });
+  });
+
+  it('run after the changes, in order, on what the steps before them made', () => {
+    open();
+    const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
+    const drug = { field: { key: 'drug', index: 1 }, before: 'Three', content: [t('Four')] };
+    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, before: UNCHECKED, content: [t(CHECKED)] }], [
+      move(['p', 'p1', 'p2'], 'title'),
+      rename('f', 'Mobility'),
+      remove(['f', 'f1', 'g', 'g1']),
+      { ...insert('m1', h('s', 'Speech')) },
+      { ...insert(null, p('s1', t('Clear.'))), after: { id: 's', index: 0 } },
+      { do: 'move', blocks: [{ id: 's', index: 0 }, { id: 's1', index: 0 }], after: null, content: null, before: 'Speech\nClear.' },
+    ]);
+    expect(ids()).toEqual(['s', 's1', 'title', 'p', 'p1', 'p2', 'a', 'a1', 'a2', 'm', 'm1']);
+    expect(toDocumentText(json())).toContain('Again: Four');
+    expect(was.content).toHaveLength(13);
+  });
+
+  it.each([
+    ['blocks that read otherwise', () => ({ ...remove(['f1']), before: 'Sits.' }), 'changed'],
+    ['blocks with one between them', () => remove(['a', 'a2']), 'changed'],
+    ['a block that is gone', () => ({ ...remove(['a']), blocks: [{ id: 'x', index: 1 }] }), 'missing'],
+    ['a place that is gone', () => ({ ...move(['a']), after: { id: 'x', index: 1 } }), 'missing'],
+    ['a move into itself', () => move(['a', 'a1'], 'a'), 'invalid'],
+    ['a move to nowhere said', () => ({ ...move(['a']), after: undefined }), 'invalid'],
+    ['no blocks', () => remove([]), 'invalid'],
+    ['an unknown step', () => ({ do: 'sort' }), 'invalid'],
+    ['a table inserted', () => insert('a', note().content[9]), 'invalid'],
+    ['a line with a field inserted', () => insert('a', p('n', field('x'))), 'invalid'],
+    ['a line break in text inserted', () => insert('a', p('n', t('a\nb'))), 'invalid'],
+    ['nothing inserted', () => insert('a'), 'invalid'],
+    ['a block that is there already', () => insert('a', p('f1', t('x'))), 'changed'],
+    ['a new title for a line', () => rename('f1', 'x'), 'not_a_place'],
+    ['a new title that is no heading', () => ({ ...rename('f', 'x'), content: [p('f', t('x'))] }), 'invalid'],
+  ])('refuse %s, and nothing of the call is applied', (_name, step, reason) => {
+    open();
+    const was = json();
+    const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
+    expect(applyChanges(editor, [line], [move(['a', 'a1', 'a2'], 'm1'), step()])).toEqual({ applied: false, failed: [{ step: 1, reason }] });
+    expect(json()).toEqual(was);
+    expect(editor.can().undo()).toBe(false);
+  });
+
+  it('never remove the whole note', () => {
+    open();
+    expect(applyChanges(editor, [], [remove(ids())])).toEqual({ applied: false, failed: [{ step: 0, reason: 'invalid' }] });
+  });
+
+  it('say which change and which step fail, and refuse all in a note that can\'t be edited', () => {
+    open();
+    const stale = { block: at('f1'), before: 'Sits.', content: [] };
+    expect(applyChanges(editor, [stale], [{ ...remove(['a']), before: '' }]).failed).toEqual([{ index: 0, reason: 'changed' }, { step: 0, reason: 'changed' }]);
+    editor.setEditable(false);
+    expect(applyChanges(editor, [stale], [remove(['a'])]).failed).toEqual([{ index: 0, reason: 'not_editable' }, { step: 0, reason: 'not_editable' }]);
+  });
+
+  it('are taken back after an edit elsewhere, and not after one in what they made', () => {
+    open();
+    const { undo, undoSteps } = applyChanges(editor, [], [move(['a', 'a1', 'a2'], 'g1'), insert('g1', p('n', t('New.')))]);
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, { type: 'paragraph', content: [t('Typed.')] });
+    expect(undoChanges(editor, undo, undoSteps).applied).toBe(true);
+    expect(ids().slice(0, 12)).toEqual(note().content.map(block => block.attrs.blockId).slice(0, 12));
+    expect(toDocumentText(json())).toContain('Typed.');
+
+    editor.destroy();
+    open();
+    const added = applyChanges(editor, [], [insert(null, p('n', t('New.')))]);
+    editor.commands.insertContentAt(1, 'x');
+    expect(undoChanges(editor, added.undo, added.undoSteps)).toEqual({ applied: false, failed: [{ step: 0, reason: 'changed' }] });
+  });
+
+  it('address blocks by index in a note without ids', () => {
+    open(doc(p(null, t('One')), p(null, t('Two')), p(null, t('Three'))));
+    const { undo, undoSteps } = applyChanges(editor, [], [{ do: 'move', blocks: [{ id: null, index: 2 }], after: null, content: null, before: 'Three' }]);
+    expect(toDocumentText(json())).toBe('Three\nOne\nTwo');
+    expect(undoChanges(editor, undo, undoSteps).applied).toBe(true);
+    expect(toDocumentText(json())).toBe('One\nTwo\nThree');
+  });
+
+  it('are exact for 150 random mixed proposals', () => {
+    let seed = 7;
+    const random = n => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (let round = 0; round < 150; round += 1) {
+      open();
+      const changes = [
+        { field: { key: 'drug', index: random(2) }, content: [t(`Drug ${round}`)] },
+        { block: at('f1'), before: 'Walks.', content: [] },
+        { field: { key: 'aid', index: 0 }, before: 'Walker', content: [t('Cane, Walker')] },
+        { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', content: [t('Solo')] },
+      ].slice(random(4));
+      changes.forEach(change => { if (change.field?.key === 'drug') change.before = change.field.index ? 'Three' : 'One\nTwo'; });
+
+      // The order the blocks will be in, to make steps that fit each other.
+      const texts = new Map(ids().map(id => [id, before([id])]));
+      const order = ids();
+      const steps = Array.from({ length: 1 + random(5) }, (_none, i) => {
+        const from = random(order.length - 1);
+        const names = order.slice(from, from + 1 + random(3));
+        const address = id => ({ id, index: 0 });
+        const said = names.map(id => texts.get(id)).join('\n');
+        const kind = random(4);
+        if (kind === 0 && order.length > names.length + 2) {
+          order.splice(from, names.length);
+          return { do: 'remove', blocks: names.map(address), after: null, content: null, before: said };
+        }
+        if (kind === 1) {
+          const id = `n${i}`;
+          order.splice(from + 1, 0, id);
+          texts.set(id, 'New');
+          return { do: 'insert', blocks: [], after: address(order[from]), content: [random(2) ? h(id, 'New', 3) : p(id, t('New'))], before: '' };
+        }
+        const title = order.find(id => ['a', 'm', 'f', 'p'].includes(id));
+        if (kind === 2 && title) return { do: 'heading', blocks: [address(title)], after: null, content: [h(title, `Title ${i}`)], before: texts.get(title) };
+        const moved = order.splice(from, names.length);
+        const target = random(order.length + 1);
+        const after = target ? address(order[target - 1]) : null;
+        order.splice(target, 0, ...moved);
+        return { do: 'move', blocks: names.map(address), after, content: null, before: said };
+      });
+      expectExact(changes, steps);
+      expect(ids()).toEqual(order);
+      editor.destroy();
+    }
+  }, 60000);
+});

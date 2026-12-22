@@ -200,6 +200,18 @@ const editor = createDocumentEditor({
   place that would stay as it is is left alone; with nothing to change there is no Undo step and `undo` is `[]`. Unlike `fillFields`
   it changes a field the cursor is in. A statement with a source mark `{ id: null, kind: 'doctor' }` is underlined blue
   and titled "Your value"; the look is not copied out.
+- **Layout steps:** `applyChanges(editor, changes, steps)` also moves, removes and adds whole top-level blocks, after the
+  changes and in the same Undo step. A step is `{ do, blocks: [{ id, index }], after: { id, index } | null, content, before }`:
+  `move` puts `blocks`, which must be next to each other and in order, after the block `after` (`null`: the start);
+  `remove` deletes them, but never the whole note; `insert` puts `content`, headings and paragraphs of only text, after
+  `after` (an inserted block keeps the `blockId` it comes with, else gets one); `heading` replaces the text of one heading
+  with that of the one heading in `content`. Steps run in order, each on what the one before left; an `index` counts then,
+  and only when `id` is null. `before` is the text of `blocks` as it was before the whole call, without its `changes`: one
+  line per paragraph or heading, also inside tables and lists, joined by `\n` (a field's text and line breaks count, a
+  rule adds an empty line); for a block an earlier step inserted, its text as inserted. The result adds `undoSteps` when
+  steps were given; a step that fails is `{ step, reason }` in `failed`, only the first one.
+  `undoChanges(editor, undo, undoSteps)` runs the steps first, then the changes, and also inserts tables and fields, so it
+  brings a removed section back as it was. A block that is back already makes it `changed`.
 - **What a selection is about:** `placesAt(editor)` lists the places the selection touches, in the same address shape and
   document order: a caret's place, or every place a range covers part of; `[]` outside any and in a template. Blank
   lines are not listed; blank fields are.

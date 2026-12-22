@@ -1,12 +1,11 @@
 import { closeHistory } from '@tiptap/pm/history';
 import { textToInline } from '../core/doc.js';
-import { composeVariableValue } from '../core/values.js';
+import { composeVariableValue, parseVariableValue } from '../core/values.js';
 import { FILL } from './transactions.js';
-import { BLANK, CHECKED, UNCHECKED } from './values.js';
+import { BLANK, CHECKED, UNCHECKED, plainLines } from './values.js';
 
 const isBlank = node => ['', BLANK].includes(node.textContent.trim());
 const isEmpty = value => value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length);
-const lines = text => text.replace(/\r\n?/g, '\n');
 
 function isDate(text) {
   const [, month, day, year] = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text) || [];
@@ -20,12 +19,20 @@ function textFor({ kind, options }, value) {
   if (kind === 'select' || kind === 'multiselect') {
     const list = Array.isArray(value) ? value : [value];
     if (!list.every(choice => typeof choice === 'string' || Number.isFinite(choice))) return null;
-    const chosen = list.map(choice => lines(String(choice)).replace(/\n/g, ' ').trim()).filter(Boolean);
+    const chosen = list.map(choice => plainLines(String(choice)).replace(/\n/g, ' ').trim()).filter(Boolean);
     return composeVariableValue(chosen, chosen.filter(choice => !(options || []).includes(choice)).join(', '), options);
   }
   if (kind === 'checkbox') return { true: CHECKED, false: UNCHECKED, [CHECKED]: CHECKED, [UNCHECKED]: UNCHECKED }[value] ?? null;
   if (kind === 'date') return typeof value === 'string' && isDate(value) ? value : null;
-  return typeof value === 'string' ? value.trim() && lines(value) : null;
+  return typeof value === 'string' ? value.trim() && plainLines(value) : null;
+}
+
+/** Whether a field that isn't free text can hold `text` as it is: a blank, or what a click in it would write. */
+export function holds(attrs, text) {
+  if (text === BLANK) return true;
+  const { selected, custom } = parseVariableValue(text, attrs.options);
+  const isChoice = ['select', 'multiselect'].includes(attrs.kind);
+  return textFor(attrs, isChoice ? [...selected, custom] : text) === text;
 }
 
 /** A field's new content for `answer` (see fillFields), or null when the field can't hold it. */
@@ -35,7 +42,7 @@ export function contentFor(schema, node, answer) {
     if (node.attrs.kind !== 'text' || !Array.isArray(answer.parts)) return null;
     return answer.parts.flatMap(({ text, source }) => {
       if (typeof text !== 'string') return [];
-      return textToInline(lines(text)).map(piece(source ? [schema.marks.source.create(source)] : []));
+      return textToInline(plainLines(text)).map(piece(source ? [schema.marks.source.create(source)] : []));
     });
   }
   const text = textFor(node.attrs, answer.value);

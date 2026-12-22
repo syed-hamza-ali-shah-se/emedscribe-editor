@@ -19,6 +19,7 @@ import { DocumentClipboard } from './clipboard.js';
 import { SectionControls } from './SectionControls.js';
 import { DocumentTemplateVariable, DocumentVariable } from './DocumentVariable.js';
 import { FollowupFields } from './followup.js';
+import { ChangePreview } from './preview.js';
 import { BLANK } from './values.js';
 import { normalizeNewlines } from '../core/doc.js';
 
@@ -47,7 +48,7 @@ export function documentExtensions({ mode = 'note', template = null, phrases = (
     SectionControls.configure({ template, requests: !isTemplate && requests }),
     ...(isTemplate
       ? [VariableInsert.configure({ variables, blank: BLANK })]
-      : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases }), FollowupFields.configure({ requests })]),
+      : [TabNavigation.configure({ insideFields: true }), DotPhrases.configure({ phrases }), FollowupFields.configure({ requests }), ChangePreview]),
   ];
 }
 

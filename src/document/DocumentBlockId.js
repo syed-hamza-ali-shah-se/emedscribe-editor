@@ -1,6 +1,6 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { BlockIdExtension } from '../schema/BlockIdExtension.js';
-import { ADDED_BLOCKS, isLoad, restoresDocument } from './transactions.js';
+import { ADDED_BLOCKS, IDS_KEPT, isLoad, restoresDocument } from './transactions.js';
 
 const BLOCKS = ['paragraph', 'heading', 'bulletList', 'orderedList', 'table', 'horizontalRule'];
 const blockIdKeep = new PluginKey('blockIdKeep');
@@ -101,7 +101,7 @@ export const DocumentBlockId = BlockIdExtension.extend({
           },
         },
         appendTransaction: (transactions, oldState, newState) => {
-          if (!transactions.some(tr => tr.docChanged) || transactions.some(restoresDocument)) return null;
+          if (!transactions.some(tr => tr.docChanged) || transactions.some(tr => restoresDocument(tr) || tr.getMeta(IDS_KEPT))) return null;
           const { doc, tr } = newState;
           const ids = idsOf(doc);
 

@@ -9,7 +9,7 @@ import { BLANK } from './values.js';
 import { newBlockId } from '../core/doc.js';
 
 /** The document position before the top-level block at `index`. */
-function positionOf(doc, index) {
+export function positionOf(doc, index) {
   let pos = 0;
   for (let i = 0; i < index; i += 1) pos += doc.child(i).nodeSize;
   return pos;

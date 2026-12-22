@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, createDocumentEditor, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, createDocumentEditor, sectionsOf, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, guarded, p, t } from './helpers.js';
 
@@ -37,9 +37,9 @@ const textIn = block => {
   const inline = node => (node.type === 'hardBreak' ? '\n' : node.text ?? (node.content || []).map(inline).join(''));
   const visit = node => (['paragraph', 'heading'].includes(node.type) ? found.push(inline(node)) : (node.content || []).forEach(visit));
   visit(block);
-  return found.join('\n');
+  return found.join('\u001f');
 };
-const before = names => names.map(id => textIn(json().content.find(block => block.attrs.blockId === id))).join('\n');
+const before = names => names.map(id => textIn(json().content.find(block => block.attrs.blockId === id))).join('\u001f');
 const move = (names, after) => ({ do: 'move', blocks: names.map(at), after: after && at(after), content: null, before: before(names) });
 const remove = names => ({ do: 'remove', blocks: names.map(at), after: null, content: null, before: before(names) });
 const insert = (after, ...content) => ({ do: 'insert', blocks: [], after: after && at(after), content, before: '' });
@@ -88,7 +88,7 @@ describe('layout steps', () => {
   it('move every section to every place', () => {
     open();
     const sections = sectionsOf(json()).map(({ index, end }) => ids().slice(index, end));
-    sections.forEach(names => [null, ...ids()].filter(after => !names.includes(after)).forEach(after => {
+    sections.forEach(names => [null, ...ids()].filter(after => !names.includes(after) && after !== 'a1').forEach(after => {
       editor.destroy();
       open();
       expectExact([], [move(names, after)]);
@@ -105,7 +105,7 @@ describe('layout steps', () => {
     open();
     const { undoSteps } = expectExact([], [insert('g1', h('new', 'Speech', 3), { type: 'paragraph', content: [marked(t('Slow speech.'), file)] })]);
     expect(ids().slice(10, 12)).toEqual(['new', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
-    expect(undoSteps).toEqual([{ do: 'remove', blocks: [{ id: 'new', index: 10 }, { id: ids()[11], index: 11 }], after: null, content: null, before: 'Speech\nSlow speech.', next: 'p' }]);
+    expect(undoSteps).toEqual([{ do: 'remove', blocks: [{ id: 'new', index: 10 }, { id: ids()[11], index: 11 }], after: null, content: null, before: 'Speech\u001fSlow speech.', next: 'p' }]);
     expect(json().content[11].content).toEqual([marked(t('Slow speech.'), file)]);
   });
 
@@ -119,13 +119,13 @@ describe('layout steps', () => {
     open();
     const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
     const drug = { field: { key: 'drug', index: 1 }, before: 'Three', content: [t('Four')] };
-    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, count: 1, in: 'g1', before: UNCHECKED, content: [t(CHECKED)] }], [
+    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, count: 1, in: 'g1', block_before: before(['g1']), before: UNCHECKED, content: [t(CHECKED)] }], [
       move(['p', 'p1', 'p2'], 'title'),
       rename('f', 'Mobility'),
       remove(['f', 'f1', 'g', 'g1']),
       { ...insert('m1', h('s', 'Speech')) },
       { ...insert(null, p('s1', t('Clear.'))), after: { id: 's', index: 0 } },
-      { do: 'move', blocks: [{ id: 's', index: 0 }, { id: 's1', index: 0 }], after: null, content: null, before: 'Speech\nClear.' },
+      { do: 'move', blocks: [{ id: 's', index: 0 }, { id: 's1', index: 0 }], after: null, content: null, before: 'Speech\u001fClear.' },
     ]);
     expect(ids()).toEqual(['s', 's1', 'title', 'p', 'p1', 'p2', 'a', 'a1', 'a2', 'm', 'm1']);
     expect(toDocumentText(json())).toContain('Again: Four');
@@ -204,6 +204,83 @@ describe('layout steps', () => {
     expect(applyChanges(editor, [], null)).toEqual({ applied: true, undo: [] });
   });
 
+  describe('beside a blank line', () => {
+    const allergies = ['a', 'a1'];
+    const typeInBlank = () => {
+      let start = 0;
+      editor.state.doc.forEach((block, pos) => { if (block.attrs.blockId === 'a2') start = pos + 1; });
+      editor.commands.insertContentAt(start, 'Latex too.');
+    };
+
+    it.each([
+      ['a move that leaves it behind', () => move(allergies, 'f1')],
+      ['a removal that leaves it behind', () => remove(allergies)],
+      ['a move to above it', () => move(['f', 'f1'], 'a1')],
+      ['new blocks above it', () => insert('a1', p('n', t('New.')))],
+    ])('refuse %s', (_name, step) => {
+      open();
+      const was = json();
+      expect(apply([], [step()])).toEqual({ applied: false, failed: [{ step: 0, reason: 'invalid' }] });
+      expect(json()).toEqual(was);
+    });
+
+    it.each([
+      ['a move that takes it along', () => move([...allergies, 'a2'], 'f1')],
+      ['a removal that takes it along', () => remove([...allergies, 'a2'])],
+      ['a move to after it', () => move(['f', 'f1'], 'a2')],
+    ])('%s is exact, its undo names no blank line either, and it is refused or kept in place once typed in', (_name, step) => {
+      open();
+      const steps = guarded(ids(), [step()]);
+      const { undoSteps } = expectExact([], [step()]);
+      undoSteps.forEach(({ next, after_next: after }) => { expect(next).not.toBe('a2'); expect(after).not.toBe('a2'); });
+      editor.destroy();
+      open();
+      typeInBlank();
+      const result = applyChanges(editor, [], steps);
+      if (steps[0].after?.id === 'a2') expect(ids().slice(0, 6)).toEqual(['title', 'a', 'a1', 'a2', 'f', 'f1']);
+      else expect(result.failed).toEqual([{ step: 0, reason: 'changed' }]);
+    });
+
+    it('refuse a blank table or list as the block that follows, and take an empty heading or a rule', () => {
+      const blank = {
+        table: { type: 'table', attrs: { blockId: 'x' }, content: [{ type: 'tableRow', content: [cell(), cell(t(' '))] }] },
+        list: { type: 'bulletList', attrs: { blockId: 'x' }, content: [{ type: 'listItem', content: [p(null)] }] },
+        heading: h('x', ''),
+        rule: { type: 'horizontalRule', attrs: { blockId: 'x' } },
+      };
+      const applied = Object.entries(blank).map(([name, block]) => {
+        editor?.destroy();
+        open(doc(p('1', t('One')), p('2', t('Two')), block, p('3', t('Three'))));
+        return [name, apply([], [remove(['2'])]).applied];
+      });
+      expect(applied).toEqual([['table', false], ['list', false], ['heading', true], ['rule', true]]);
+    });
+
+    it('is the line as it was before the call, whether a change fills or empties it', () => {
+      open();
+      const empty = { block: at('f1'), before: 'Walks.', content: [] };
+      expectExact([empty], [insert('f', p('n', t('New.')))]);
+      editor.destroy();
+      open();
+      const fill = { block: at('a2'), before: '', content: [t('Latex.')] };
+      expect(apply([fill], [insert('a1', p('n', t('New.')))]).failed).toEqual([{ step: 0, reason: 'invalid' }]);
+    });
+  });
+
+  it('read a line break otherwise than the next line', () => {
+    open(doc(p('1', t('One'), br(), t('Two')), p('2', t('Two')), p('3', t('Three'))));
+    const step = remove(['1', '2']);
+    expect(apply([], [{ ...step, before: 'One\nTwo\nTwo' }]).failed).toEqual([{ step: 0, reason: 'changed' }]);
+    expect(apply([], [step]).applied).toBe(true);
+  });
+
+  it('take the text blocksText gives', () => {
+    open();
+    ids().forEach(id => expect(blocksText(json().content.filter(block => block.attrs.blockId === id))).toBe(before([id])));
+    expect(blocksText(json().content)).toBe(before(ids()));
+    expect(blocksText([p('1', t('A'), br(), field('x', {}, t('B'))), p('2'), { type: 'horizontalRule' }, p('3', t('C'))])).toBe('A\nB\u001f\u001f\u001fC');
+  });
+
   describe('when the doctor typed a line meanwhile', () => {
     const addAfter = id => {
       let end = 0;
@@ -268,8 +345,8 @@ describe('layout steps', () => {
       const changes = [
         { field: { key: 'drug', index: random(2) }, content: [t(`Drug ${round}`)] },
         { block: at('f1'), before: 'Walks.', content: [] },
-        { field: { key: 'aid', index: 0 }, count: 1, in: 'g1', before: 'Walker', content: [t('Cane, Walker')] },
-        { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', block_before: `Aid\nWalker\nAlone\n${UNCHECKED}`, content: [t('Solo')] },
+        { field: { key: 'aid', index: 0 }, count: 1, in: 'g1', block_before: before(['g1']), before: 'Walker', content: [t('Cane, Walker')] },
+        { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', block_before: `Aid\u001fWalker\u001fAlone\u001f${UNCHECKED}`, content: [t('Solo')] },
       ].slice(random(4));
       changes.forEach(change => { if (change.field?.key === 'drug') change.before = change.field.index ? 'Three' : 'One\nTwo'; });
 
@@ -277,10 +354,13 @@ describe('layout steps', () => {
       const texts = new Map(ids().map(id => [id, before([id])]));
       const order = ids();
       const steps = Array.from({ length: 1 + random(5) }, (_none, i) => {
-        const from = random(order.length - 1);
+        // A step takes in the blank line that follows, a2.
+        let from = random(order.length - 1);
+        if (order[from] === 'a2') from = from ? from - 1 : 1;
         const names = order.slice(from, from + 1 + random(3));
+        if (order[from + names.length] === 'a2') names.push('a2');
         const address = id => ({ id, index: 0 });
-        const said = names.map(id => texts.get(id)).join('\n');
+        const said = names.map(id => texts.get(id)).join('\u001f');
         const kind = random(4);
         if (kind === 0 && order.length > names.length + 2) {
           order.splice(from, names.length);
@@ -288,6 +368,7 @@ describe('layout steps', () => {
         }
         if (kind === 1) {
           const id = `n${i}`;
+          if (order[from + 1] === 'a2') from += 1;
           order.splice(from + 1, 0, id);
           texts.set(id, 'New');
           return { do: 'insert', blocks: [], after: address(order[from]), content: [random(2) ? h(id, 'New', 3) : p(id, t('New'))], before: '' };
@@ -295,7 +376,8 @@ describe('layout steps', () => {
         const title = order.find(id => ['a', 'm', 'f', 'p'].includes(id));
         if (kind === 2 && title) return { do: 'heading', blocks: [address(title)], after: null, content: [h(title, `Title ${i}`)], before: texts.get(title) };
         const moved = order.splice(from, names.length);
-        const target = random(order.length + 1);
+        let target = random(order.length + 1);
+        if (order[target] === 'a2') target += 1;
         const after = target ? address(order[target - 1]) : null;
         order.splice(target, 0, ...moved);
         return { do: 'move', blocks: names.map(address), after, content: null, before: said };

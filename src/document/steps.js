@@ -4,16 +4,22 @@ import { Fragment } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 import { newBlockId } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { hasIds, hasOnlyText, inlineContent, linesIn, textOf } from './places.js';
+import { blocksText, hasIds, hasOnlyText, inlineContent, isBlank, joined, textOf } from './places.js';
 import { plainLines } from './values.js';
 
+/** What is typed in a blank line, list or table belongs to what is above it; a heading or a rule stays apart. */
+function rowOf(block) {
+  const text = blocksText([block.toJSON()]);
+  return { text, isBlankLine: !['heading', 'horizontalRule'].includes(block.type.name) && isBlank(text) };
+}
+
 /** Each top-level block's text as it is now. runStep keeps the list in the order of the blocks. */
-export const rowsOf = doc => doc.content.content.map(block => ({ text: linesIn(block) }));
+export const rowsOf = doc => doc.content.content.map(rowOf);
 
 const idAt = (doc, index) => doc.maybeChild(index)?.attrs.blockId ?? null;
 const addressAt = (doc, index) => (index < 0 ? null : { id: idAt(doc, index), index });
 const addressesAt = (doc, from, count) => Array.from({ length: count }, (_none, i) => addressAt(doc, from + i));
-const said = (rows, { from, to }) => rows.slice(from, to).map(row => row.text).join('\n');
+const said = (rows, { from, to }) => joined(rows.slice(from, to).map(row => row.text));
 
 const indexOf = (doc, { id }) => doc.content.content.findIndex(block => block.attrs.blockId === id);
 
@@ -77,6 +83,8 @@ export function runStep(tr, rows, step, asStored = false) {
   if (followers.some(([name]) => step[name] === undefined)) return 'invalid';
   if (followers.some(([name, id]) => step[name] !== id)) return 'changed';
   const { from, to, target } = spot;
+  // In an undo only the call itself, or the doctor since, can have emptied the block that follows.
+  if (!asStored && followers.some(([name]) => rows[name === 'next' ? to : target]?.isBlankLine)) return 'invalid';
   const count = to - from;
   if (step.do !== 'insert' && plainLines(said(rows, spot)) !== plainLines(step.before)) return 'changed';
   const [start, end] = [positionOf(doc, from), positionOf(doc, to)];
@@ -104,7 +112,7 @@ export function runStep(tr, rows, step, asStored = false) {
     const blocks = newBlocks(doc, step.content, asStored);
     if (typeof blocks === 'string') return blocks;
     tr.insert(positionOf(doc, target), blocks);
-    rows.splice(target, 0, ...blocks.map(block => ({ text: linesIn(block) })));
+    rows.splice(target, 0, ...blocks.map(rowOf));
     return { inverse: { do: 'remove', blocks: addressesAt(tr.doc, target, blocks.length), after: null, content: null } };
   }
 

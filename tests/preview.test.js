@@ -22,15 +22,15 @@ const note = () => doc(
 const block = (id, index = 0) => ({ id, index });
 const proposal = () => ({
   steps: guarded(['title', 'a', 'a1', 'c', 'c1', 'c2', 'f', 'f1', 'f2'], [
-    { do: 'move', blocks: [block('a'), block('a1')], after: block('c2'), content: null, before: 'Allergies\nNone.' },
+    { do: 'move', blocks: [block('a'), block('a1')], after: block('c2'), content: null, before: 'Allergies\u001fNone.' },
     { do: 'insert', blocks: [], after: block('c2'), content: [h('n', 'Speech', 3), p('n1', t('Clear.'))], before: '' },
     { do: 'insert', blocks: [], after: block('n1'), content: [p('n2', t('Second.'))], before: '' },
     { do: 'heading', blocks: [block('c')], after: null, content: [h('c', 'Hospital Course')], before: 'Course' },
-    { do: 'remove', blocks: [block('f'), block('f1'), block('f2')], after: null, content: null, before: 'Function\nAid\nWalker\nWalks: ' },
+    { do: 'remove', blocks: [block('f'), block('f1'), block('f2')], after: null, content: null, before: 'Function\u001fAid\u001fWalker\u001fWalks: ' },
   ]),
-  values: [{ field: { key: 'aid', index: 0 }, count: 1, in: 'f1', before: 'Walker', content: [t('Cane')], source: null }],
+  values: [{ field: { key: 'aid', index: 0 }, count: 1, in: 'f1', block_before: 'Aid\u001fWalker', before: 'Walker', content: [t('Cane')], source: null }],
   places: [
-    { block: { ...block('f1'), path: [0, 0, 0] }, before: 'Aid', block_before: 'Aid\nWalker', content: [t('Helps')] },
+    { block: { ...block('f1'), path: [0, 0, 0] }, before: 'Aid', block_before: 'Aid\u001fWalker', content: [t('Helps')] },
     { field: { key: 'course', index: 0 }, before: 'Fell at home. Seen by ortho. Eats well.\nSleeps well.', content: [t('Fell at home. Ortho saw her. Eats well.'), br(), t('Sleeps well. No pain.')] },
     { field: { key: 'walks', index: 0 }, before: '', content: [t('Alone.')] },
   ],

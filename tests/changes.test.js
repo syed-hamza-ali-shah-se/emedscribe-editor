@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BLANK, CHECKED, UNCHECKED, applyChanges, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
+  BLANK, CHECKED, UNCHECKED, applyChanges, blocksText, createDocumentEditor, placesAt, toDocumentHtml, toDocumentText, undoChanges,
 } from '../src/document/index.js';
 import { b, br, doc, p, t } from './helpers.js';
 
@@ -262,7 +262,8 @@ describe('fields that are chosen, not typed', () => {
     field('seen', { kind: 'checkbox' }, t(UNCHECKED)),
     field('on', { kind: 'date' }, t(BLANK)),
   ));
-  const change = (key, before, value, source) => ({ field: { key, index: 0 }, count: 1, in: 'b1', before, content: value ? [t(value)] : [], source });
+  const line = `Full codeWalker, Cane${UNCHECKED}${BLANK}`;
+  const change = (key, before, value, source) => ({ field: { key, index: 0 }, count: 1, in: 'b1', block_before: line, before, content: value ? [t(value)] : [], source });
 
   it('are all set in one step, which Undo and undoChanges take back exactly', () => {
     open(chosen());
@@ -292,12 +293,12 @@ describe('fields that are chosen, not typed', () => {
     ['a date written otherwise', 'on', BLANK, [t('2024-02-01')]],
   ])('refuse %s', (_name, key, before, content) => {
     open(chosen());
-    expect(applyChanges(editor, [{ field: { key, index: 0 }, count: 1, in: 'b1', before, content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
+    expect(applyChanges(editor, [{ ...change(key, before), content }])).toEqual({ applied: false, failed: [{ index: 0, reason: 'invalid' }] });
   });
 
   it('need the number of fields with their key, and are refused once it differs', () => {
     const box = id => p(id, field('box', { kind: 'checkbox' }, t(UNCHECKED)));
-    const second = { field: { key: 'box', index: 1 }, in: 'y', before: UNCHECKED, content: [t(CHECKED)] };
+    const second = { field: { key: 'box', index: 1 }, in: 'y', block_before: UNCHECKED, before: UNCHECKED, content: [t(CHECKED)] };
     open(doc(box('x'), box('y'), box('z')));
     expect(applyChanges(editor, [second]).failed).toEqual([{ index: 0, reason: 'invalid' }]);
     editor.commands.deleteRange({ from: 0, to: editor.state.doc.child(0).nodeSize });
@@ -317,7 +318,7 @@ describe('fields that are chosen, not typed', () => {
     ])('a %s change is refused once its section was moved by hand, and else undone exactly', (kind, value, next) => {
       open(twice(kind, value));
       const before = json();
-      const change = { field: { key: 'x', index: 1 }, count: 2, in: 'b1', before: value, content: [t(next)] };
+      const change = { field: { key: 'x', index: 1 }, count: 2, in: 'b1', block_before: value, before: value, content: [t(next)] };
       const { undo } = applyChanges(editor, [change]);
       expect(undo).toEqual([expect.objectContaining({ in: 'b1' })]);
       expect(json().content[3].content[0].content).toEqual([t(next)]);
@@ -333,7 +334,7 @@ describe('fields that are chosen, not typed', () => {
 
     it('an undo is refused as well once the section was moved', () => {
       open(twice('checkbox', UNCHECKED));
-      const change = index => ({ field: { key: 'x', index }, count: 2, in: ['a1', 'b1'][index], before: UNCHECKED, content: [t(CHECKED)] });
+      const change = index => ({ field: { key: 'x', index }, count: 2, in: ['a1', 'b1'][index], block_before: UNCHECKED, before: UNCHECKED, content: [t(CHECKED)] });
       const { undo } = applyChanges(editor, [change(0), change(1)]);
       moveUp();
       expect(undoChanges(editor, undo).failed).toEqual([{ index: 0, reason: 'changed' }, { index: 1, reason: 'changed' }]);
@@ -341,10 +342,37 @@ describe('fields that are chosen, not typed', () => {
 
     it('a chosen field needs the id of its block, and a note with ids', () => {
       open(twice('checkbox', UNCHECKED));
-      const change = { field: { key: 'x', index: 1 }, count: 2, before: UNCHECKED, content: [t(CHECKED)] };
+      const change = { field: { key: 'x', index: 1 }, count: 2, block_before: UNCHECKED, before: UNCHECKED, content: [t(CHECKED)] };
       expect(applyChanges(editor, [change]).failed).toEqual([{ index: 0, reason: 'invalid' }]);
       open(doc(p(null, field('x', { kind: 'checkbox' }, t(UNCHECKED)))));
       expect(applyChanges(editor, [{ ...change, field: { key: 'x', index: 0 }, count: 1, in: 'b1' }]).failed).toEqual([{ index: 0, reason: 'no_ids' }]);
+    });
+  });
+
+  describe('with the same key and value in one block', () => {
+    const row = name => ({ type: 'tableRow', content: [cell(t(name)), cell(field('done', { kind: 'checkbox' }, t(UNCHECKED)))] });
+    const rows = [row('Bed'), row('Gait'), row('Stairs')];
+    const table = (...content) => doc({ type: 'table', attrs: { blockId: 'T' }, content });
+    const aid = field('aid', { kind: 'select', options: ['Cane', 'Walker'] }, t('Cane'));
+
+    it.each([
+      ['a checkbox once the rows of its table changed places', table(...rows), table(rows[1], rows[2], rows[0]),
+        { field: { key: 'done', index: 1 }, before: UNCHECKED, count: 3, in: 'T', content: [t(CHECKED)] }],
+      ['a dropdown once the two in its line changed places', doc(p('1', t('Left: '), aid, t(' Right: '), aid)), doc(p('1', t(' Right: '), aid, t('Left: '), aid)),
+        { field: { key: 'aid', index: 1 }, before: 'Cane', count: 2, in: '1', content: [t('Walker')] }],
+    ])('refuse %s, and without the text of that block', (_name, was, now, change) => {
+      open(was);
+      expect(applyChanges(editor, [change]).failed).toEqual([{ index: 0, reason: 'invalid' }]);
+      const full = { ...change, block_before: blocksText(was.content) };
+      const { undo } = applyChanges(editor, [full]);
+      expect(undo).toEqual([expect.objectContaining({ block_before: blocksText(json().content) })]);
+      expect(undoChanges(editor, undo).applied).toBe(true);
+      expect(json()).toEqual(open(was).getJSON());
+
+      open(now);
+      const before = json();
+      expect(applyChanges(editor, [full])).toEqual({ applied: false, failed: [{ index: 0, reason: 'changed' }] });
+      expect(json()).toEqual(before);
     });
   });
 
@@ -371,8 +399,8 @@ describe('lines in tables and lists', () => {
     ] },
     list([p(null, t('One'))], [p(null, t('Two')), { type: 'bulletList', content: [{ type: 'listItem', content: [p(null, t('Two a'))] }] }]),
   );
-  const inTable = { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'Needs help', block_before: 'Bed\nNeeds help\nGait\nSlow' };
-  const inList = { block: { id: 'b2', index: 1, path: [1, 1, 0, 0] }, before: 'Two a', block_before: 'One\nTwo\nTwo a' };
+  const inTable = { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'Needs help', block_before: 'Bed\u001fNeeds help\u001fGait\u001fSlow' };
+  const inList = { block: { id: 'b2', index: 1, path: [1, 1, 0, 0] }, before: 'Two a', block_before: 'One\u001fTwo\u001fTwo a' };
 
   it('are changed by path in one step, taken back exactly', () => {
     open(nested());
@@ -408,11 +436,22 @@ describe('lines in tables and lists', () => {
     expect(placesAt(editor, { all: true })).toEqual([{ block: inList.block }]);
   });
 
+  it.each([
+    ['list, a line break became an item', doc(list([p(null, t('PT daily'), br(), t('continue'))], [p(null, t('continue'))])),
+      doc(list([p(null, t('PT daily'))], [p(null, t('continue'))], [p(null, t('continue'))])), { block: { id: 'b2', index: 0, path: [1, 0] }, before: 'continue' }],
+    ['table, a line break became a cell', doc({ type: 'table', attrs: { blockId: 'b1' }, content: [{ type: 'tableRow', content: [cell(t('Gait'), br(), t('ok')), cell(t('ok'))] }] }),
+      doc({ type: 'table', attrs: { blockId: 'b1' }, content: [{ type: 'tableRow', content: [cell(t('Gait')), cell(t('ok')), cell(t('ok'))] }] }), { block: { id: 'b1', index: 0, path: [0, 1, 0] }, before: 'ok' }],
+  ])('refuse the change when, in the %s', (_name, was, now, place) => {
+    open(now);
+    expect(applyChanges(editor, [{ ...place, block_before: blocksText(was.content), content: [t('stop')] }]).failed).toEqual([{ index: 0, reason: 'changed' }]);
+    expect(applyChanges(editor, [{ ...place, block_before: blocksText(now.content), content: [t('stop')] }]).applied).toBe(true);
+  });
+
   describe('when a row was added or removed above', () => {
     const row = (...cells) => ({ type: 'tableRow', content: cells.map(text => cell(...(text ? [t(text)] : []))) });
     const table = (...rows) => doc({ type: 'table', attrs: { blockId: 'b1' }, content: rows });
     const rows = [row('Bed', 'Needs help'), row('Gait', 'Needs help'), row('Stairs', ''), row('Bath', '')];
-    const all = 'Bed\nNeeds help\nGait\nNeeds help\nStairs\n\nBath\n';
+    const all = ['Bed', 'Needs help', 'Gait', 'Needs help', 'Stairs', '', 'Bath', ''].join('\u001f');
     const at = (path, before) => ({ block: { id: 'b1', index: 0, path }, before, block_before: all, content: [t('Alone')] });
 
     it.each([
@@ -450,7 +489,7 @@ describe('undoChanges', () => {
     open(doc(p('b1', field('seen', { kind: 'checkbox' }, t('yes')), field('x', {}, t('One\rTwo')))));
     const before = json();
     const { undo } = applyChanges(editor, [
-      { field: { key: 'seen', index: 0 }, count: 1, in: 'b1', before: 'yes', content: [t(CHECKED)] },
+      { field: { key: 'seen', index: 0 }, count: 1, in: 'b1', block_before: 'yesOne\nTwo', before: 'yes', content: [t(CHECKED)] },
       { field: { key: 'x', index: 0 }, before: 'One\nTwo', content: [t('Three')] },
     ]);
     expect(applyChanges(editor, undo).applied).toBe(false);

@@ -1,27 +1,32 @@
 // The places of a note a change can go to: its fields, and its lines of text, those in tables and lists included.
 
 import { Fragment } from '@tiptap/pm/model';
+import { inlineText } from '../core/doc.js';
 import { FIELD_KINDS } from './DocumentVariable.js';
 import { holds } from './fill.js';
 import { plainLines } from './values.js';
 
 const INLINE = ['text', 'hardBreak'];
+const BETWEEN_LINES = '\u001f';
 
 export const textOf = node => node.textBetween(0, node.content.size, '\n', '\n');
 export const isTemplate = schema => !!schema.nodes.variable.spec.atom;
 export const hasOnlyText = node => node.content.content.every(child => INLINE.includes(child.type.name));
 export const kindOf = node => node.attrs.kind || 'text';
 
-/** The text of a block: its lines, those inside a table or list one after the other. */
-export function linesIn(block) {
-  if (block.isTextblock) return textOf(block);
-  const found = [];
-  block.descendants(node => {
-    if (node.isTextblock) found.push(textOf(node));
-    return !node.isTextblock;
-  });
-  return found.join('\n');
-}
+const linesIn = node => (['paragraph', 'heading'].includes(node.type) ? [inlineText(node)] : (node.content || []).flatMap(linesIn));
+
+/** Texts of blocks next to each other as the one text blocksText gives for them. */
+export const joined = texts => texts.join(BETWEEN_LINES);
+
+/**
+ * The text of top-level blocks (their JSON), as a change's `block_before` and a step's `before` have it: the text of each
+ * paragraph and heading, those in tables and lists too, joined by U+001F, so that a line break in one (`\n`) never reads
+ * as the next one. An empty one adds an empty text, and so does a block that holds none, a rule.
+ */
+export const blocksText = blocks => joined(blocks.map(block => joined(linesIn(block))));
+
+export const isBlank = text => !text.replaceAll(BETWEEN_LINES, '').trim();
 
 /** How many fields with this key the note has. */
 export function countOf(doc, key) {
@@ -100,10 +105,11 @@ const isNested = ({ block }) => !!block?.path?.length;
 
 /**
  * What a change says of the note around its place, as it is now: a path can point at another row with the same words,
- * and the number of a field at another field with the same value. For a text field only what the change itself gives.
+ * and the number of a field at another field with the same value, in the same table too. For a text field
+ * only what the change itself gives.
  */
 export const guardsOf = (doc, change, { node, top }) => ({
-  ...(isNested(change) ? { block_before: linesIn(doc.child(top)) } : {}),
+  ...(isNested(change) || needs(change, node, 'block_before') ? { block_before: blocksText([doc.child(top).toJSON()]) } : {}),
   ...(needs(change, node, 'count') ? { count: countOf(doc, change.field.key) } : {}),
   ...(needs(change, node, 'in') ? { in: doc.child(top).attrs.blockId ?? null } : {}),
 });

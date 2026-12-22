@@ -187,25 +187,31 @@ const editor = createDocumentEditor({
   `index`th field with that key, from 0, in document order) or `{ block: { id, index }, before, content }` (the
   top-level block with that `blockId`; by its `index` only when `id` is null). A line inside a table or list has its
   block's `id` and `index` and a `path` of child numbers down to it, `[row, cell, line]` or `[item, line]`, and the
-  change must carry `block_before`: the text of the whole table or list now (one line per paragraph or heading in it,
-  joined by `\n`), as a path can point at another row with the same words once a row is added above. A place is a field
-  of any kind or a paragraph of only text and line breaks; headings, whole tables and lines holding fields are refused.
-  A dropdown takes the text its menu would write (the template's choices in its order, then other text, joined by `, `),
-  a checkbox `☑` or `☐`, a date a real `MM/DD/YYYY`; each also takes blank (`[]` or `***`), and no marks at all: its
-  source is the field's. A change to one of these must carry `count`, how many fields with its key the note has now, and
-  `in`, the `blockId` of the top-level block that holds it, as another field with the same key often has the same value;
-  without `in` it is `invalid`, and `no_ids` in a note whose blocks don't each have an id of their own. For a text field
-  both are optional and checked when given. `before` is the place's text now, line breaks as `\n`; `content` its new
-  inline JSON, text and `hardBreak` only, each with its marks. Text with a `source` mark keeps it (the `fillFields`
-  rule: written sources stay on); text without one has none, like typed text. A field's own `source` becomes the
-  change's `source`, none when left out. Returns `{ applied: true, undo }`, `undo` being the changes that put the places
-  back as they were (their content, marks and field sources), to apply with `undoChanges(editor, undo)` as a step of its
-  own after later edits (it takes content as it was stored, where `applyChanges` refuses an old dropdown text its menu
-  would not write); or `{ applied: false, failed: [{ index, reason }] }` when any place is `missing` or `changed` since
-  (ask again), `not_a_place`, `invalid` content, a `duplicate`, or the editor is `not_editable` (also a template). A
-  place that would stay as it is is left alone; with nothing to change there is no Undo step and `undo` is `[]`. Unlike
-  `fillFields` it changes a field the cursor is in. A statement with a source mark `{ id: null, kind: 'doctor' }` is
-  underlined blue and titled "Your value"; the look is not copied out.
+  change must carry `block_before`, the text of the whole table or list now (`blocksText`, below), as a path can point
+  at another row with the same words once a row is added above. A place is a field of any kind or a paragraph of only
+  text and line breaks; headings, whole tables and lines holding fields are refused. A dropdown takes the text its menu
+  would write (the template's choices in its order, then other text, joined by `, `), a checkbox `☑` or `☐`, a date a
+  real `MM/DD/YYYY`; each also takes blank (`[]` or `***`), and no marks at all: its source is the field's. A change to
+  one of these must carry `count`, how many fields with its key the note has now, `in`, the `blockId` of the top-level
+  block that holds it, and that block's `block_before`, as another field with the same key often has the same value,
+  also in the same table; without one of them it is `invalid`, and `no_ids` in a note whose blocks don't each have an id
+  of their own. For a text field all three are optional and checked when given. `before` is the place's text now, line
+  breaks as `\n`; `content` its new inline JSON, text and `hardBreak` only, each with its marks. Text with a `source`
+  mark keeps it (the `fillFields` rule: written sources stay on); text without one has none, like typed text. A field's
+  own `source` becomes the change's `source`, none when left out. Returns `{ applied: true, undo }`, `undo` being the
+  changes that put the places back as they were (their content, marks and field sources), to apply with
+  `undoChanges(editor, undo)` as a step of its own after later edits (it takes content as it was stored, where
+  `applyChanges` refuses an old dropdown text its menu would not write); or `{ applied: false, failed: [{ index, reason
+  }] }` when any place is `missing` or `changed` since (ask again), `not_a_place`, `invalid` content, a `duplicate`, or
+  the editor is `not_editable` (also a template). A place that would stay as it is is left alone; with nothing to change
+  there is no Undo step and `undo` is `[]`. Unlike `fillFields` it changes a field the cursor is in. A statement with a
+  source mark `{ id: null, kind: 'doctor' }` is underlined blue and titled "Your value"; the look is not copied out.
+- **The text of blocks:** `blocksText(blocks)`, for top-level blocks as JSON, is the string `block_before` (of the one
+  block) and a step's `before` (of its `blocks`) must equal. Take every paragraph and heading in document order, those
+  in table cells and list items too, and join their texts with U+001F (`\u001f`), within a block and between blocks
+  alike. The text of one is its text nodes and its fields' text as stored (`***`, `☐`), with `\n` for a `hardBreak`,
+  nothing trimmed. An empty paragraph, a blank cell and a rule each add an empty text, so two separators follow each
+  other.
 - **Layout steps:** `applyChanges(editor, changes, steps)` also moves, removes and adds whole top-level blocks, after
   the changes and in the same Undo step. A step is `{ do, blocks: [{ id, index }], after: { id, index } | null, content,
   before, next, after_next }`: `move` puts `blocks`, which must be next to each other and in order, after the block
@@ -217,12 +223,15 @@ const editor = createDocumentEditor({
   another section, `move` and `remove` must carry `next`, the id of the block right after `blocks`, and `move` and
   `insert` must carry `after_next`, the id of the one right after `after` (the first block when `after` is `null`), both
   as the note is when that step runs, `null` when there is none; another block there now is `changed`, a guard left out
-  is `invalid`. `before` is the text of `blocks` as it was before the whole call, without its `changes`: one line per
-  paragraph or heading, also inside tables and lists, joined by `\n` (a field's text and line breaks count, a rule adds
-  an empty line); for a block an earlier step inserted, its text as inserted. The result adds `undoSteps` when steps
-  were given; a step that fails is `{ step, reason }` in `failed`, only the first one. `undoChanges(editor, undo,
-  undoSteps)` runs the steps first, then the changes, and also inserts tables and fields, so it brings a removed section
-  back as it was. A block that is back already makes it `changed`.
+  is `invalid`. Neither may name a blank line (a paragraph, table or list with nothing but spaces in it, before the
+  call's `changes`), as what is typed there belongs to the section above it: that is `invalid` too. So the sender puts
+  the blank lines that follow a section in `blocks`, and takes the last blank line after the target section as `after`;
+  a guard then names the next block with text, a heading or a rule. The editor can't tell that a line now typed in was
+  blank when it was named, so this is for the sender to keep. `before` is the text (`blocksText`) of `blocks` as it was
+  before the whole call, without its `changes`; for a block an earlier step inserted, its text as inserted. The result
+  adds `undoSteps` when steps were given; a step that fails is `{ step, reason }` in `failed`, only the first one.
+  `undoChanges(editor, undo, undoSteps)` runs the steps first, then the changes, and also inserts tables and fields, so
+  it brings a removed section back as it was. A block that is back already makes it `changed`.
 - **Showing a proposed change:** `previewChanges(editor, { places, values, steps })` (each list optional; the first two
   hold changes, the last layout steps) draws it over the note: by whole sentences, the old text struck through and the
   new after it; new blocks where they would go; a badge on blocks that move or go. It is decorations only: the document,

@@ -7,7 +7,7 @@ import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { clone, inlineText } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { findPlace, hasIds, inlineContent, isTemplate, kindOf, misfit, textOf } from './places.js';
+import { findPlace, hasIds, inlineContent, isBlank, isTemplate, kindOf, misfit, textOf } from './places.js';
 import { sectionAt, sectionsOf } from './sections.js';
 import { locate, rowsOf, runStep } from './steps.js';
 import { PREVIEW, isLoad } from './transactions.js';
@@ -173,7 +173,7 @@ function spotsOf(doc, steps) {
       pos,
       draw: draw => {
         if (!result.inverse || !there.length) return;
-        if (named.some(row => row.text.trim())) draw.badge(pos, isRemoved ? 'Will be removed' : moveLabel(doc, step, previous));
+        if (named.some(row => !isBlank(row.text))) draw.badge(pos, isRemoved ? 'Will be removed' : moveLabel(doc, step, previous));
         there.forEach(at => draw.oldNode(startOf(at), startOf(at + 1), isRemoved ? 'emeds-preview-removed' : 'emeds-preview-moves'));
       },
     };

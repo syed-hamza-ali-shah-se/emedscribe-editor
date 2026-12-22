@@ -119,7 +119,7 @@ describe('layout steps', () => {
     open();
     const line = { block: at('f1'), before: 'Walks.', content: [t('Runs.')] };
     const drug = { field: { key: 'drug', index: 1 }, before: 'Three', content: [t('Four')] };
-    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, count: 1, before: UNCHECKED, content: [t(CHECKED)] }], [
+    const { was } = expectExact([line, drug, { field: { key: 'alone', index: 0 }, count: 1, in: 'g1', before: UNCHECKED, content: [t(CHECKED)] }], [
       move(['p', 'p1', 'p2'], 'title'),
       rename('f', 'Mobility'),
       remove(['f', 'f1', 'g', 'g1']),
@@ -268,7 +268,7 @@ describe('layout steps', () => {
       const changes = [
         { field: { key: 'drug', index: random(2) }, content: [t(`Drug ${round}`)] },
         { block: at('f1'), before: 'Walks.', content: [] },
-        { field: { key: 'aid', index: 0 }, count: 1, before: 'Walker', content: [t('Cane, Walker')] },
+        { field: { key: 'aid', index: 0 }, count: 1, in: 'g1', before: 'Walker', content: [t('Cane, Walker')] },
         { block: { ...at('g1'), path: [1, 0, 0] }, before: 'Alone', block_before: `Aid\nWalker\nAlone\n${UNCHECKED}`, content: [t('Solo')] },
       ].slice(random(4));
       changes.forEach(change => { if (change.field?.key === 'drug') change.before = change.field.index ? 'Three' : 'One\nTwo'; });

@@ -28,7 +28,7 @@ const proposal = () => ({
     { do: 'heading', blocks: [block('c')], after: null, content: [h('c', 'Hospital Course')], before: 'Course' },
     { do: 'remove', blocks: [block('f'), block('f1'), block('f2')], after: null, content: null, before: 'Function\nAid\nWalker\nWalks: ' },
   ]),
-  values: [{ field: { key: 'aid', index: 0 }, count: 1, before: 'Walker', content: [t('Cane')], source: null }],
+  values: [{ field: { key: 'aid', index: 0 }, count: 1, in: 'f1', before: 'Walker', content: [t('Cane')], source: null }],
   places: [
     { block: { ...block('f1'), path: [0, 0, 0] }, before: 'Aid', block_before: 'Aid\nWalker', content: [t('Helps')] },
     { field: { key: 'course', index: 0 }, before: 'Fell at home. Seen by ortho. Eats well.\nSleeps well.', content: [t('Fell at home. Ortho saw her. Eats well.'), br(), t('Sleeps well. No pain.')] },

@@ -192,19 +192,20 @@ const editor = createDocumentEditor({
   of any kind or a paragraph of only text and line breaks; headings, whole tables and lines holding fields are refused.
   A dropdown takes the text its menu would write (the template's choices in its order, then other text, joined by `, `),
   a checkbox `☑` or `☐`, a date a real `MM/DD/YYYY`; each also takes blank (`[]` or `***`), and no marks at all: its
-  source is the field's. A change to one of these must carry `count`, how many fields with its key the note has now, as
-  another field with the same key often has the same value; for a text field `count` is optional and checked when given.
-  `before` is the place's text now, line breaks as `\n`; `content` its new inline JSON, text and `hardBreak` only, each
-  with its marks. Text with a `source` mark keeps it (the `fillFields` rule: written sources stay on); text without one
-  has none, like typed text. A field's own `source` becomes the change's `source`, none when left out. Returns `{
-  applied: true, undo }`, `undo` being the changes that put the places back as they were (their content, marks and field
-  sources), to apply with `undoChanges(editor, undo)` as a step of its own after later edits (it takes content as it was
-  stored, where `applyChanges` refuses an old dropdown text its menu would not write); or `{ applied: false, failed: [{
-  index, reason }] }` when any place is `missing` or `changed` since (ask again), `not_a_place`, `invalid` content, a
-  `duplicate`, or the editor is `not_editable` (also a template). A place that would stay as it is is left alone; with
-  nothing to change there is no Undo step and `undo` is `[]`. Unlike `fillFields` it changes a field the cursor is in. A
-  statement with a source mark `{ id: null, kind: 'doctor' }` is underlined blue and titled "Your value"; the look is
-  not copied out.
+  source is the field's. A change to one of these must carry `count`, how many fields with its key the note has now, and
+  `in`, the `blockId` of the top-level block that holds it, as another field with the same key often has the same value;
+  without `in` it is `invalid`, and `no_ids` in a note whose blocks don't each have an id of their own. For a text field
+  both are optional and checked when given. `before` is the place's text now, line breaks as `\n`; `content` its new
+  inline JSON, text and `hardBreak` only, each with its marks. Text with a `source` mark keeps it (the `fillFields`
+  rule: written sources stay on); text without one has none, like typed text. A field's own `source` becomes the
+  change's `source`, none when left out. Returns `{ applied: true, undo }`, `undo` being the changes that put the places
+  back as they were (their content, marks and field sources), to apply with `undoChanges(editor, undo)` as a step of its
+  own after later edits (it takes content as it was stored, where `applyChanges` refuses an old dropdown text its menu
+  would not write); or `{ applied: false, failed: [{ index, reason }] }` when any place is `missing` or `changed` since
+  (ask again), `not_a_place`, `invalid` content, a `duplicate`, or the editor is `not_editable` (also a template). A
+  place that would stay as it is is left alone; with nothing to change there is no Undo step and `undo` is `[]`. Unlike
+  `fillFields` it changes a field the cursor is in. A statement with a source mark `{ id: null, kind: 'doctor' }` is
+  underlined blue and titled "Your value"; the look is not copied out.
 - **Layout steps:** `applyChanges(editor, changes, steps)` also moves, removes and adds whole top-level blocks, after
   the changes and in the same Undo step. A step is `{ do, blocks: [{ id, index }], after: { id, index } | null, content,
   before, next, after_next }`: `move` puts `blocks`, which must be next to each other and in order, after the block

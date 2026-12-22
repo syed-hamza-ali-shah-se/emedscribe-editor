@@ -7,9 +7,9 @@ import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { clone, inlineText } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { findPlace, inlineContent, isTemplate, kindOf, misfit, textOf } from './places.js';
+import { findPlace, hasIds, inlineContent, isTemplate, kindOf, misfit, textOf } from './places.js';
 import { sectionAt, sectionsOf } from './sections.js';
-import { hasIds, locate, rowsOf, runStep } from './steps.js';
+import { locate, rowsOf, runStep } from './steps.js';
 import { PREVIEW, isLoad } from './transactions.js';
 import { BLANK, plainLines } from './values.js';
 

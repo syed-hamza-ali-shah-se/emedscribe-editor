@@ -13,11 +13,11 @@ import { sameSource } from './values.js';
  *   `field`: the `index`th field (from 0, in document order, tables and lists included) with this key.
  *   `block`: the top-level block with this blockId; by its top-level `index` only when `id` is null. With `path`, a line
  *   inside it: child numbers from the block down, `[row, cell, line]` in a table, `[item, line]` in a list.
- * @typedef {Place & { before: string, block_before?: string, count?: number, content: object[],
+ * @typedef {Place & { before: string, block_before?: string, count?: number, in?: string, content: object[],
  *   source?: { id: string | null, kind: string } | null }} Change
  *   `before`: the place's text now, line breaks as `\n`. `block_before`, needed with a `path`: the text of the whole
- *   block now, one line per paragraph or heading in it. `count`, needed for a field that isn't free text: how many
- *   fields with its key the note has now. `content`: the new inline JSON, text and hardBreak nodes only, with their marks
+ *   block now, one line per paragraph or heading in it. `count` and `in`, needed for a field that isn't free text:
+ *   how many fields with its key the note has now, and the blockId of the top-level block it is in. `content`: the new inline JSON, text and hardBreak nodes only, with their marks
  *   (none in a field that isn't free text). `source`: a field's own source after the change; none when left out.
  * @typedef {{ id: string, index: number }} Address A top-level block, by its blockId; `index` is not read.
  * @typedef {{ do: 'move' | 'remove' | 'insert' | 'heading', blocks: Address[], after: Address | null,
@@ -30,7 +30,7 @@ import { sameSource } from './values.js';
  *   `move` and `insert`, of the one that follows `after` (the first block when `after` is null); null when none does.
  * @typedef {'not_editable' | 'missing' | 'changed' | 'not_a_place' | 'invalid' | 'duplicate' | 'no_ids'} Failure
  *   `missing` and `changed`: the note changed there since the proposal. `not_editable`: also a template. `no_ids`: a step
- *   in a note whose blocks don't each have an id of their own. The others never apply.
+ *   or a field that isn't free text, in a note whose blocks don't each have an id of their own. The others never apply.
  */
 
 /** The change that puts a place back as it was, `after` being the note now. */

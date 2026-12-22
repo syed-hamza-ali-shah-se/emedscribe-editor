@@ -4,7 +4,7 @@ import { Fragment } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 import { newBlockId } from '../core/doc.js';
 import { positionOf } from './SectionControls.js';
-import { hasOnlyText, inlineContent, linesIn, textOf } from './places.js';
+import { hasIds, hasOnlyText, inlineContent, linesIn, textOf } from './places.js';
 import { plainLines } from './values.js';
 
 /** Each top-level block's text as it is now. runStep keeps the list in the order of the blocks. */
@@ -16,12 +16,6 @@ const addressesAt = (doc, from, count) => Array.from({ length: count }, (_none, 
 const said = (rows, { from, to }) => rows.slice(from, to).map(row => row.text).join('\n');
 
 const indexOf = (doc, { id }) => doc.content.content.findIndex(block => block.attrs.blockId === id);
-
-/** Whether every block has an id of its own. Without them a step could land one block off. */
-export function hasIds(doc) {
-  const ids = doc.content.content.map(block => block.attrs.blockId);
-  return ids.every(Boolean) && new Set(ids).size === ids.length;
-}
 
 /** Where a step works: its blocks are `from` up to `to`, and what it places goes before the block at `target`. Or why not. */
 export function locate(doc, step) {

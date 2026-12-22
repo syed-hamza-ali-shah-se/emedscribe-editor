@@ -30,6 +30,12 @@ export function countOf(doc, key) {
   return count;
 }
 
+/** Whether every block has an id of its own. Without them a change could land in another block. */
+export function hasIds(doc) {
+  const ids = doc.content.content.map(block => block.attrs.blockId);
+  return ids.every(Boolean) && new Set(ids).size === ids.length;
+}
+
 const isBlankLine = node => node.type.name === 'paragraph' && !textOf(node).trim();
 const isField = node => node.type.name === 'variable' && FIELD_KINDS.includes(kindOf(node)) && !node.type.spec.atom;
 const isTextLine = node => node.type.name === 'paragraph' && hasOnlyText(node);
@@ -89,24 +95,29 @@ export function findPlace(doc, { field, block }) {
   return 'invalid';
 }
 
+const needs = (change, node, guard) => !!change.field && (kindOf(node) !== 'text' || (change[guard] ?? null) !== null);
 const isNested = ({ block }) => !!block?.path?.length;
 
 /**
  * What a change says of the note around its place, as it is now: a path can point at another row with the same words,
- * and the number of a field at another field with the same value.
+ * and the number of a field at another field with the same value. For a text field only what the change itself gives.
  */
 export const guardsOf = (doc, change, { node, top }) => ({
   ...(isNested(change) ? { block_before: linesIn(doc.child(top)) } : {}),
-  ...(change.field && (kindOf(node) !== 'text' || (change.count ?? null) !== null) ? { count: countOf(doc, change.field.key) } : {}),
+  ...(needs(change, node, 'count') ? { count: countOf(doc, change.field.key) } : {}),
+  ...(needs(change, node, 'in') ? { in: doc.child(top).attrs.blockId ?? null } : {}),
 });
 
 /** Why a change no longer fits the place found for it, or null when it does. */
 export function misfit(doc, change, found) {
-  const { block_before: block, count } = guardsOf(doc, change, found);
+  const { block_before: block, count, in: home } = guardsOf(doc, change, found);
+  if (change.field && kindOf(found.node) !== 'text' && !hasIds(doc)) return 'no_ids';
+  if (home !== undefined && typeof change.in !== 'string') return 'invalid';
   if (block !== undefined && typeof change.block_before !== 'string') return 'invalid';
   if (count !== undefined && !Number.isInteger(change.count)) return 'invalid';
   if (plainLines(textOf(found.node)) !== plainLines(change.before)) return 'changed';
   if (block !== undefined && plainLines(block) !== plainLines(change.block_before)) return 'changed';
+  if (home !== undefined && home !== change.in) return 'changed';
   return count !== undefined && count !== change.count ? 'changed' : null;
 }
 

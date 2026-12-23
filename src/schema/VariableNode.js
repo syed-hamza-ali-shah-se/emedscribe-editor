@@ -14,6 +14,8 @@ import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import VariablePickerView from '../views/VariablePickerView.vue';
 
 const PICKER_KINDS = new Set(['select', 'multiselect']);
+// Kinds whose value is chosen, not typed: text next to them belongs to the paragraph.
+const CHOSEN_KINDS = new Set([...PICKER_KINDS, 'checkbox', 'date']);
 
 // Highlighting is decoration-driven. Mutating a text variable's DOM classes
 // from outside ProseMirror doesn't work: the styled span IS the contentDOM,
@@ -158,7 +160,7 @@ export const VariableNode = Node.create({
               !before ||
               before.type.name !== name ||
               before.type.spec.atom ||
-              PICKER_KINDS.has(before.attrs.kind)
+              CHOSEN_KINDS.has(before.attrs.kind)
             ) {
               return false;
             }
@@ -195,7 +197,7 @@ export const VariableNode = Node.create({
         if (
           selection.empty &&
           before?.type.name === this.name &&
-          !PICKER_KINDS.has(before.attrs.kind)
+          !CHOSEN_KINDS.has(before.attrs.kind)
         ) {
           const inside = selection.from - 1; // just inside the closing edge
           // tr.insert (not insertContentAt): replaceRange's depth fitting

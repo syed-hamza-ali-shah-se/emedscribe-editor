@@ -33,9 +33,7 @@
       <div class="emeds-inspector-row">
         <label class="emeds-inspector-label">Kind</label>
         <select v-model="draft.kind" :disabled="readOnly" class="emeds-inspector-input">
-          <option value="text">Text (typed in place)</option>
-          <option value="select">Dropdown (single choice)</option>
-          <option value="multiselect">Dropdown (multiple choices)</option>
+          <option v-for="kind in kinds" :key="kind" :value="kind">{{ labels[kind] }}</option>
         </select>
       </div>
 
@@ -68,10 +66,18 @@
         <input v-model="draft.default" :disabled="readOnly" type="text" class="emeds-inspector-input" placeholder="Used when the value is empty" />
       </div>
 
+      <div v-if="followupRules" class="emeds-inspector-row">
+        <label class="emeds-inspector-label">In a follow-up</label>
+        <select v-model="draft.followup" :disabled="readOnly" class="emeds-inspector-input" aria-label="In a follow-up">
+          <option value="">Not set</option>
+          <option v-for="(label, rule) in followupRules" :key="rule" :value="rule">{{ label }}</option>
+        </select>
+      </div>
+
       <div class="emeds-inspector-actions">
         <button v-if="!readOnly" type="button" class="emeds-inspector-remove" @click="removeVariable">Remove variable</button>
         <span class="emeds-inspector-spacer"></span>
-        <button type="button" class="emeds-picker-done" @click="done">{{ readOnly ? 'Close' : 'Done' }}</button>
+        <button type="button" class="emeds-picker-done" @click="done()">{{ readOnly ? 'Close' : 'Done' }}</button>
       </div>
     </div>
   </Teleport>
@@ -82,11 +88,28 @@
 // clicking it opens the inspector where key/kind/options/default/label are
 // edited. Everything is drafted locally and committed to the node attrs when
 // the inspector closes, so half-typed edits never hit the document.
-import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { sanitizeVariableKey } from '../plugins/variableInsert.js';
+import { focusAfterVariable } from './focusAfterVariable.js';
+
+const KIND_LABELS = {
+  text: 'Text (typed in place)',
+  select: 'Dropdown (single choice)',
+  multiselect: 'Dropdown (multiple choices)',
+  checkbox: 'Checkbox',
+  date: 'Date',
+};
 
 const props = defineProps(nodeViewProps);
+
+const labels = { ...KIND_LABELS, ...props.extension.options?.kindLabels };
+// Only the document editor's fields have a follow-up rule.
+const followupRules = props.extension.options?.followupRules || null;
+const ruleOf = attrs => (followupRules && Object.hasOwn(followupRules, attrs.followup) ? attrs.followup : '');
+const offeredKinds = props.extension.options?.kinds || ['text', 'select', 'multiselect'];
+// A kind no longer offered still shows on the field that has it.
+const kinds = computed(() => (offeredKinds.includes(props.node.attrs.kind) ? offeredKinds : [...offeredKinds, props.node.attrs.kind]));
 
 const chip = ref(null);
 const popover = ref(null);
@@ -99,10 +122,12 @@ const kindBadge = computed(() => {
   const kind = props.node.attrs.kind;
   if (kind === 'select') return '▾';
   if (kind === 'multiselect') return '▾▾';
+  if (kind === 'checkbox') return '☑';
+  if (kind === 'date') return '◷';
   return '';
 });
 
-const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '' });
+const draft = reactive({ key: '', label: '', kind: 'text', options: [], default: '', followup: '' });
 const optionDraft = ref('');
 const hasOptions = computed(() => draft.kind === 'select' || draft.kind === 'multiselect');
 
@@ -125,13 +150,18 @@ function moveOption(i, delta) {
 function commit() {
   if (readOnly.value) return;
   addOption(); // don't lose an option typed but not yet added
-  const key = sanitizeVariableKey(draft.key) || props.node.attrs.key;
+  const { attrs } = props.node;
+  const key = sanitizeVariableKey(draft.key) || attrs.key;
+  // A default that was empty before stays so: a template someone only looks at must not change.
+  const blank = attrs.default || draft.kind !== attrs.kind ? props.extension.options?.blank : '';
   props.updateAttributes({
     key,
     kind: draft.kind,
     options: hasOptions.value ? [...draft.options] : [],
-    default: draft.default.trim(),
+    default: draft.default.trim() || blank || '',
     label: draft.label.trim() || null,
+    // Not set leaves the attribute out, unless the field had a value no choice shows.
+    ...(followupRules ? { followup: draft.followup || (ruleOf(attrs) ? undefined : attrs.followup) } : {}),
   });
 }
 
@@ -140,9 +170,13 @@ function removeVariable() {
   props.deleteNode();
 }
 
-function done() {
+// Opened by keyboard, the settings take the focus and give it back once the user is done with them; Escape always gives it back.
+let byKeyboard = false;
+
+function done(refocus = byKeyboard) {
   commit();
   isOpen.value = false;
+  if (refocus) focusAfterVariable(props.editor, props.getPos);
 }
 
 function open() {
@@ -152,6 +186,7 @@ function open() {
   draft.kind = attrs.kind || 'text';
   draft.options = [...(attrs.options || [])];
   draft.default = attrs.default || '';
+  draft.followup = ruleOf(attrs);
   optionDraft.value = '';
 
   const el = chip.value?.$el || chip.value;
@@ -175,9 +210,14 @@ function close() {
   isOpen.value = false;
 }
 
-function toggle() {
-  if (isOpen.value) close();
-  else open();
+function toggle(event) {
+  if (isOpen.value) {
+    close();
+    return;
+  }
+  open();
+  byKeyboard = event.detail === 0;
+  if (byKeyboard) nextTick(() => popover.value?.querySelector('input')?.focus());
 }
 
 function onDocumentClick() {
@@ -185,7 +225,7 @@ function onDocumentClick() {
 }
 
 function onDocumentKeydown(e) {
-  if (e.key === 'Escape' && isOpen.value) close();
+  if (e.key === 'Escape' && isOpen.value) done(true);
 }
 
 function onDocumentScroll(e) {

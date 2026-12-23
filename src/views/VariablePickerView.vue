@@ -4,7 +4,7 @@
     ref="trigger"
     :data-variable-key="node.attrs.key"
     class="emeds-variable emeds-variable-picker"
-    :class="{ 'is-open': isOpen }"
+    :class="{ 'is-open': isOpen, 'is-empty': !answer }"
     role="button"
     tabindex="0"
     contenteditable="false"
@@ -21,13 +21,36 @@
       :style="popoverStyle"
       @click.stop
     >
-      <ul class="emeds-picker-options">
+      <ul class="emeds-picker-options" role="listbox" aria-multiselectable="true" :aria-label="node.attrs.label || node.attrs.key">
+        <li
+          v-if="previous"
+          class="emeds-picker-option emeds-picker-previous"
+          :class="{ 'is-selected': answer === previous }"
+          role="option"
+          :aria-selected="answer === previous"
+          tabindex="-1"
+          @click="takePrevious"
+          @keydown.enter.prevent="takePrevious"
+          @keydown.space.prevent="takePrevious"
+          @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
+        >
+          <span class="emeds-picker-check">{{ answer === previous ? '✓' : '' }}</span>
+          <span class="emeds-picker-label">{{ previous }}</span>
+          <span class="emeds-picker-tag">last visit</span>
+        </li>
         <li
           v-for="opt in options"
           :key="opt"
           class="emeds-picker-option"
           :class="{ 'is-selected': selectedSet.has(opt) }"
+          role="option"
+          :aria-selected="selectedSet.has(opt)"
+          tabindex="-1"
           @click="toggleOption(opt)"
+          @keydown.enter.prevent="toggleOption(opt)"
+          @keydown.space.prevent="toggleOption(opt)"
+          @keydown.down.prevent="$event.currentTarget.nextElementSibling?.focus()"
+          @keydown.up.prevent="$event.currentTarget.previousElementSibling?.focus()"
         >
           <span class="emeds-picker-check">{{ selectedSet.has(opt) ? '✓' : '' }}</span>
           <span class="emeds-picker-label">{{ opt }}</span>
@@ -53,14 +76,15 @@
 // Select/multiselect node view — port of the extension's VariablePicker.vue.
 // The committed value is written INTO THE NODE'S TEXT CONTENT via a
 // transaction, so extraction/serialization see it like any other text.
-import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, reactive, onMounted, onBeforeUnmount } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import {
   formatVariableDisplay,
   parseVariableValue,
   composeVariableValue,
 } from '../core/values.js';
-import { textToInline } from '../core/doc.js';
+import { focusAfterVariable } from './focusAfterVariable.js';
+import { writeVariableValue } from './writeVariableValue.js';
 
 const props = defineProps(nodeViewProps);
 
@@ -70,12 +94,19 @@ const isOpen = ref(false);
 const popoverStyle = reactive({ top: '0px', left: '0px', minWidth: '160px' });
 
 const options = computed(() => props.node.attrs.options || []);
+// The document editor's Ask again field: the last visit's answer, listed first.
+const previous = computed(() => {
+  const { previous: text } = props.node.attrs;
+  return typeof text === 'string' && text.trim() && text.trim() !== props.extension.options?.blank ? text : '';
+});
 
 // Checkbox + custom state is always derived from the node's current text
 // content, so the popover reflects saved values (reopened notes, follow-ups)
 // without any duplicated state.
 const currentValue = computed(() => props.node.textContent || '');
-const parsed = computed(() => parseVariableValue(currentValue.value, options.value));
+// The document editor's blank (`***`) is no answer, so a choice replaces it.
+const answer = computed(() => (currentValue.value.trim() === props.extension.options?.blank ? '' : currentValue.value));
+const parsed = computed(() => parseVariableValue(answer.value, options.value));
 const selectedSet = computed(() => new Set(parsed.value.selected));
 
 // The trigger shows the stored value (default when empty), with the same
@@ -88,50 +119,39 @@ const triggerLabel = computed(() =>
 // clobbered by the reactive round-trip of a commit.
 const customDraft = ref('');
 
-function writeValue(next) {
-  const pos = props.getPos();
-  if (typeof pos !== 'number') return;
-  const { state, view } = props.editor;
-  const node = state.doc.nodeAt(pos);
-  if (!node || node.type.name !== 'variable') return;
-
-  const start = pos + 1;
-  const end = pos + node.nodeSize - 1;
-  let tr = state.tr;
-  if (next) {
-    // '\n' in a value becomes a real hardBreak (never a literal newline in a
-    // text node — DOM re-parsing collapses those to spaces).
-    const content = textToInline(next).map(n =>
-      n.type === 'hardBreak'
-        ? state.schema.nodes.hardBreak.create()
-        : state.schema.text(n.text)
-    );
-    tr = tr.replaceWith(start, end, content);
-  } else if (end > start) {
-    tr = tr.delete(start, end);
-  }
-  view.dispatch(tr);
-}
-
 function commit(nextSelected) {
   const next = composeVariableValue(nextSelected, customDraft.value, options.value);
-  if (next !== currentValue.value) writeValue(next);
+  if (next !== answer.value) writeVariableValue(props.editor, props.getPos, next);
 }
 
+// Every dropdown takes several choices and stays open while they are ticked, 'select' too, as in v0.9.0.
 function toggleOption(opt) {
   const next = selectedSet.value.has(opt)
     ? parsed.value.selected.filter(o => o !== opt)
     : [...parsed.value.selected, opt];
-  commit(next); // popover stays open for multi-select
+  commit(next);
 }
 
 function commitCustom() {
   commit(parsed.value.selected);
 }
 
+function takePrevious() {
+  props.editor.commands.takePrevious?.(props.getPos(), { replace: true });
+  finish();
+}
+
 function done() {
   commitCustom();
+  finish();
+}
+
+// Opened by keyboard, the list takes the focus and gives it back once the user is done with it.
+let byKeyboard = false;
+
+function finish() {
   isOpen.value = false;
+  if (byKeyboard) focusAfterVariable(props.editor, props.getPos);
 }
 
 function open() {
@@ -162,9 +182,14 @@ function close() {
   isOpen.value = false;
 }
 
-function toggle() {
-  if (isOpen.value) close();
-  else open();
+function toggle(event) {
+  if (isOpen.value) {
+    close();
+    return;
+  }
+  open();
+  byKeyboard = event.detail === 0;
+  if (byKeyboard) nextTick(() => popover.value?.querySelector('[role=option], input')?.focus());
 }
 
 function onDocumentClick() {
@@ -172,7 +197,7 @@ function onDocumentClick() {
 }
 
 function onDocumentKeydown(e) {
-  if (e.key === 'Escape' && isOpen.value) close();
+  if (e.key === 'Escape' && isOpen.value) done();
 }
 
 function onDocumentScroll(e) {

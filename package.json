@@ -1,12 +1,14 @@
 {
   "name": "@emedscribe/editor",
-  "version": "0.9.0",
-  "description": "Shared TipTap 2 note/template editor for eMedScribe (extension + admin portal): document model, variable nodes, follow-up merge, serializers.",
+  "version": "0.10.0",
+  "description": "Shared TipTap 2 note/template editor for eMedScribe (extension, admin portal, website): document model, variable nodes, serializers, Word-like document editor.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
     "./core": "./src/core/index.js",
+    "./document": "./src/document/index.js",
+    "./document.css": "./src/document/document.css",
     "./styles.css": "./src/styles.css"
   },
   "files": [
@@ -17,17 +19,70 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "demo": "vite demo --port 5180 --strictPort"
   },
   "peerDependencies": {
+    "@lucide/vue": "^1.94.0",
     "@tiptap/core": "^2.4.0",
+    "@tiptap/extension-color": "^2.27.2",
+    "@tiptap/extension-font-family": "^2.27.2",
+    "@tiptap/extension-table": "^2.27.2",
+    "@tiptap/extension-table-cell": "^2.27.2",
+    "@tiptap/extension-table-header": "^2.27.2",
+    "@tiptap/extension-table-row": "^2.27.2",
+    "@tiptap/extension-text-align": "^2.27.2",
+    "@tiptap/extension-text-style": "^2.27.2",
+    "@tiptap/extension-underline": "^2.27.2",
     "@tiptap/pm": "^2.4.0",
     "@tiptap/starter-kit": "^2.4.0",
     "@tiptap/suggestion": "^2.4.0",
     "@tiptap/vue-3": "^2.4.0",
     "vue": "^3.3.0"
   },
+  "peerDependenciesMeta": {
+    "@lucide/vue": {
+      "optional": true
+    },
+    "@tiptap/extension-color": {
+      "optional": true
+    },
+    "@tiptap/extension-font-family": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/extension-table-cell": {
+      "optional": true
+    },
+    "@tiptap/extension-table-header": {
+      "optional": true
+    },
+    "@tiptap/extension-table-row": {
+      "optional": true
+    },
+    "@tiptap/extension-text-align": {
+      "optional": true
+    },
+    "@tiptap/extension-text-style": {
+      "optional": true
+    },
+    "@tiptap/extension-underline": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@lucide/vue": "^1.94.0",
+    "@tiptap/extension-color": "^2.27.2",
+    "@tiptap/extension-font-family": "^2.27.2",
+    "@tiptap/extension-table": "^2.27.2",
+    "@tiptap/extension-table-cell": "^2.27.2",
+    "@tiptap/extension-table-header": "^2.27.2",
+    "@tiptap/extension-table-row": "^2.27.2",
+    "@tiptap/extension-text-align": "^2.27.2",
+    "@tiptap/extension-text-style": "^2.27.2",
+    "@tiptap/extension-underline": "^2.27.2",
     "@vitejs/plugin-vue": "^6.0.8",
     "jsdom": "^29.1.1",
     "vitest": "^2.1.9"
